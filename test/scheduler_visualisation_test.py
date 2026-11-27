@@ -476,6 +476,38 @@ class SchedulerVisualisationTest(unittest.TestCase):
         self.assertTrue("Runtime error" in error["error"])
         self.assertTrue("Traceback" in error["error"])
 
+    def test_fetch_error_rerun_args(self):
+        class ParamFailingTask(FailingTask):
+            flag = luigi.BoolParameter()
+            optional = luigi.OptionalParameter(default=None)
+            regular = luigi.Parameter(default="x")
+
+        task = ParamFailingTask(task_id=8, flag=True)
+        self._build([task])
+        remote = self._remote()
+        error = remote.fetch_error(task.task_id)
+        self.assertEqual(error["taskParams"], {"task_id": "8", "flag": "True", "optional": "", "regular": "x"})
+        self.assertEqual(error["rerunArgs"], ["--task-id 8", "--flag", "--regular x"])
+
+    def test_fetch_error_rerun_args_absent_is_none(self):
+        # tasks added by workers that predate rerun_args (or loaded from
+        # scheduler state saved before the upgrade) must serialize null, so
+        # the js takes the legacy path; an empty list means every argument
+        # was omitted
+        scheduler = luigi.scheduler.Scheduler()
+        scheduler.add_task(task_id="old_task", status="FAILED", runnable=False, worker="w")
+        error = scheduler.fetch_error("old_task")
+        self.assertIsNone(error["rerunArgs"])
+
+    def test_fetch_error_rerun_args_empty_list_preserved(self):
+        # a task whose every argument is omitted (e.g. only a default-False
+        # implicit bool) serializes an empty list, and the js renders an
+        # empty command rather than the legacy broken one
+        scheduler = luigi.scheduler.Scheduler()
+        scheduler.add_task(task_id="t", status="FAILED", runnable=False, worker="w", rerun_args=[])
+        error = scheduler.fetch_error("t")
+        self.assertEqual(error["rerunArgs"], [])
+
     def test_inverse_deps(self):
         class X(RunOnceTask):
             pass
