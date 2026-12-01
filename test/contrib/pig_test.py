@@ -91,6 +91,22 @@ class SimplePigTest(unittest.TestCase):
         finally:
             subprocess.Popen = p
 
+    @patch("subprocess.Popen")
+    def test_run__logs_job_details_url(self, mock):
+        p = subprocess.Popen
+        subprocess.Popen = _get_fake_Popen(
+            [],
+            1,
+            fake_stderr=b"ERROR 1066: Unable to open iterator. More information at: http://host/job_1\n",
+        )
+        try:
+            with self.assertLogs("luigi-interface", level="INFO") as logs:
+                with self.assertRaises(PigJobError):
+                    SimpleTestJob().run()
+        finally:
+            subprocess.Popen = p
+        self.assertIn("INFO:luigi-interface:http://host/job_1", logs.output)
+
 
 @pytest.mark.apache
 class ComplexPigTest(unittest.TestCase):
@@ -196,7 +212,7 @@ class ComplexPigTest(unittest.TestCase):
                 subprocess.Popen = p
 
 
-def _get_fake_Popen(arglist_result, return_code, *args, **kwargs):
+def _get_fake_Popen(arglist_result, return_code, *args, fake_stdout=b"stdout", fake_stderr=b"stderr", **kwargs):
     def Popen_fake(arglist, shell=None, stdout=None, stderr=None, env=None, close_fds=True):
         arglist_result.append(arglist)
 
@@ -228,8 +244,8 @@ def _get_fake_Popen(arglist_result, return_code, *args, **kwargs):
         p.stderr = tempfile.TemporaryFile()
         p.stdout = tempfile.TemporaryFile()
 
-        p.stdout.write(b"stdout")
-        p.stderr.write(b"stderr")
+        p.stdout.write(fake_stdout)
+        p.stderr.write(fake_stderr)
 
         # Reset temp files so the output can be read.
         p.stdout.seek(0)
