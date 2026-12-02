@@ -13,6 +13,11 @@ minicluster.py
 mrrunner.py
 # part of the package: hatchling leaves ignored files out of the wheel and sdist
 !luigi/contrib/mrrunner.py
+# tracked test files that the broad patterns above would drop from the sdist
+!test/contrib/hadoop_test.py
+!test/testconfig/luigi.cfg
+!test/create_packages_archive_root/package.egg-info/
+!test/create_packages_archive_root/package.egg-info/**
 pig_property_file
 
 packages.tar

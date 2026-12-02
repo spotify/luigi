@@ -15,22 +15,23 @@
 # limitations under the License.
 #
 
+import json
 import os
 import sys
 import types
-import json
 import unittest
+from io import StringIO
+
+import mock
+import pytest
 
 import luigi
-import luigi.format
 import luigi.contrib.hadoop
 import luigi.contrib.hdfs
 import luigi.contrib.mrrunner
+import luigi.format
 import luigi.notifications
-import mock
 from luigi.mock import MockTarget
-from io import StringIO
-import pytest
 
 luigi.notifications.DEBUG = True
 
