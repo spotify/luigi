@@ -737,6 +737,38 @@ If you customize return codes, prefer to set them in range 128 to 255 to avoid
 conflicts. Return codes in range 0 to 127 are reserved for possible future use
 by Luigi contributors.
 
+[s3]
+----
+
+Luigi reads the credential keys below itself and passes every other key in
+this section to ``boto3.resource("s3", ...)``. Values that look like integers
+are converted to ``int``.
+
+aws_access_key_id, aws_secret_access_key, aws_session_token
+  Static credentials, passed to ``boto3``. If unset, ``boto3`` resolves
+  credentials from its usual sources, such as environment variables or the AWS
+  config files.
+
+aws_role_arn, aws_role_session_name
+  If both are set, Luigi assumes this role through STS and uses the temporary
+  credentials. These two keys are not passed to ``boto3``.
+
+endpoint_url
+  Custom S3 API endpoint, so :py:class:`~luigi.contrib.s3.S3Target` can use any
+  S3-compatible object store, for example Amazon S3, Backblaze B2, Cloudflare R2,
+  or MinIO. Defaults to the ``boto3`` default, Amazon S3.
+
+region_name
+  Region used to sign requests. If no region is configured anywhere, botocore
+  uses ``us-east-1``, which breaks signing against non-AWS endpoints in another
+  region.
+
+.. code:: ini
+
+  [s3]
+  endpoint_url=https://your-s3-endpoint.example.com
+  region_name=your-region
+
 [scalding]
 ----------
 
