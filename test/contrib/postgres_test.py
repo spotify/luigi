@@ -13,6 +13,7 @@
 # the License.
 
 import datetime
+import io
 
 import mock
 import pytest
@@ -184,3 +185,26 @@ class TestCopyToTableWithMetaColumns(unittest.TestCase):
 
         self.assertFalse(mock_add_columns.called)
         self.assertFalse(mock_update_columns.called)
+
+
+class DummyPipeSeparatedPostgresImporter(DummyPostgresImporter):
+    column_separator = "|"
+
+
+@pytest.mark.postgres
+class TestCopyToTableRows(unittest.TestCase):
+    def test_rows_custom_column_separator(self):
+        task = DummyPipeSeparatedPostgresImporter(date=datetime.datetime(1991, 3, 24))
+        mock_target = mock.MagicMock()
+        mock_target.open.return_value = io.StringIO("a|b\n")
+
+        with mock.patch.object(task, "input", return_value=mock_target):
+            self.assertEqual(list(task.rows()), [["a", "b"]])
+
+    def test_rows_default_column_separator(self):
+        task = DummyPostgresImporter(date=datetime.datetime(1991, 3, 24))
+        mock_target = mock.MagicMock()
+        mock_target.open.return_value = io.StringIO("a\tb\n")
+
+        with mock.patch.object(task, "input", return_value=mock_target):
+            self.assertEqual(list(task.rows()), [["a", "b"]])
