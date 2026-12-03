@@ -23,6 +23,7 @@ import os
 import random
 import shutil
 import sys
+import tempfile
 from errno import EEXIST, EXDEV
 
 import mock
@@ -168,6 +169,40 @@ class LocalTargetTest(unittest.TestCase, FileSystemTargetTestMixin):
         self.assertFalse(os.path.exists(self.path))
         self.assertTrue(os.path.exists(copy))
         self.assertEqual("test_data", LocalTarget(copy).open("r").read())
+
+    def test_move_across_filesystems_cleans_up_failed_staging(self):
+        for failure_stage in ("copy", "replace"):
+            with self.subTest(failure_stage=failure_stage), tempfile.TemporaryDirectory() as directory:
+                source = os.path.join(directory, "source")
+                destination = os.path.join(directory, "destination")
+                with open(source, "w") as stream:
+                    stream.write("source data")
+                with open(destination, "w") as stream:
+                    stream.write("existing destination")
+
+                failure = OSError("staging failed")
+
+                def fail_copy(src, dst):
+                    with open(dst, "w") as stream:
+                        stream.write("partial data")
+                    raise failure
+
+                replace_errors = [OSError(EXDEV, "cross-device move"), failure]
+                with mock.patch("os.replace", side_effect=replace_errors):
+                    if failure_stage == "copy":
+                        with mock.patch("shutil.copy", side_effect=fail_copy):
+                            with self.assertRaises(OSError) as raised:
+                                LocalFileSystem().move(source, destination)
+                    else:
+                        with self.assertRaises(OSError) as raised:
+                            LocalFileSystem().move(source, destination)
+
+                self.assertIs(raised.exception, failure)
+                with open(source) as stream:
+                    self.assertEqual(stream.read(), "source data")
+                with open(destination) as stream:
+                    self.assertEqual(stream.read(), "existing destination")
+                self.assertEqual(set(os.listdir(directory)), {"source", "destination"})
 
     def test_format_chain(self):
         UTF8WIN = luigi.format.TextFormat(encoding="utf8", newline="\r\n")
