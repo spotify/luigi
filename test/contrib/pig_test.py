@@ -107,6 +107,28 @@ class SimplePigTest(unittest.TestCase):
             subprocess.Popen = p
         self.assertIn("INFO:luigi-interface:http://host/job_1", logs.output)
 
+    @patch("subprocess.Popen")
+    def test_run__logs_progress_and_job_url_once(self, mock):
+        p = subprocess.Popen
+        subprocess.Popen = _get_fake_Popen(
+            [],
+            0,
+            fake_stderr=(
+                b"2024-01-01 12:00:00,000 [main] INFO  MapReduceLauncher - 50% complete\n"
+                b"2024-01-01 12:00:01,000 [main] INFO  MapReduceLauncher - More information at: http://Host/job_X\n"
+                b"plain line\n"
+            ),
+        )
+        try:
+            with self.assertLogs("luigi-interface", level="INFO") as logs:
+                SimpleTestJob().run()
+        finally:
+            subprocess.Popen = p
+        self.assertIn("INFO:luigi-interface:50% complete", logs.output)
+        self.assertEqual(logs.output.count("INFO:luigi-interface:http://Host/job_X"), 1)
+        self.assertFalse(any("information at" in o for o in logs.output))
+        self.assertFalse(any("plain line" in o for o in logs.output))
+
 
 @pytest.mark.apache
 class ComplexPigTest(unittest.TestCase):

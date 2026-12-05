@@ -143,10 +143,11 @@ class PigJobTask(luigi.Task):
                         line = proc.stderr.readline().decode("utf8")
                         err_lines.append(line)
                         err_line = line.lower()
-                        if "more information at:" in err_line:
-                            logger.info(err_line.split("more information at: ")[-1].strip())
-                        if " - " in err_line:
-                            t = err_line.split(" - ")[-1].strip()
+                        marker = "more information at:"
+                        if marker in err_line:
+                            logger.info(line[err_line.index(marker) + len(marker) :].strip())
+                        elif " - " in line:
+                            t = line.split(" - ")[-1].strip()
                             if t != "":
                                 logger.info(t)
                     if fd == proc.stdout.fileno():
