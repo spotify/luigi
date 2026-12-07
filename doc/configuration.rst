@@ -814,6 +814,14 @@ max_graph_nodes
   dependencies of nodes that were sent. These nodes are given TRUNCATED
   status.
 
+prune_on_get_work
+  If true, the scheduler prunes its state every time a worker asks it for
+  work. Pruning removes disconnected workers, removes tasks that no longer
+  have stakeholders, and sends batched e-mails that are due. The central
+  scheduler (luigid) already prunes every 60 seconds, so this is mostly
+  useful for a scheduler that does not run that periodic job, such as a
+  custom local scheduler. Defaults to false.
+
 record_task_history
   If true, stores task history in a database. Defaults to false.
 
@@ -842,6 +850,12 @@ state_path
   forgotten about.
 
   This defaults to /var/lib/luigi-server/state.pickle
+
+stable_done_cooldown_secs
+  Number of seconds after a task is marked as done during which the
+  scheduler ignores reports that the task is pending. This stops the same
+  task from running twice when a worker reports it as pending just after
+  another worker completed it. Defaults to 10.
 
 worker_disconnect_delay
   Number of seconds to wait after a worker has stopped pinging the
