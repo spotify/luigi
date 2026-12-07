@@ -83,6 +83,30 @@ class TestS3Target(unittest.TestCase, FileSystemTargetTestMixin):
         file_str = read_file.read()
         self.assertEqual(self.tempFileContents, file_str.encode("utf-8"))
 
+    def test_read_key_with_trailing_question_mark(self):
+        bucket = create_bucket().Bucket("mybucket")
+        bucket.put_object(Key="reports/daily", Body=b"plain report")
+        bucket.put_object(Key="reports/daily?", Body=b"requested report")
+        client = S3Client(AWS_ACCESS_KEY, AWS_SECRET_KEY)
+        target = S3Target("s3://mybucket/reports/daily?", client=client)
+
+        with target.open("r") as stream:
+            self.assertEqual(stream.read(), "requested report")
+
+    def test_write_key_with_trailing_question_mark(self):
+        bucket = create_bucket().Bucket("mybucket")
+        bucket.put_object(Key="reports/daily", Body=b"plain report")
+        client = S3Client(AWS_ACCESS_KEY, AWS_SECRET_KEY)
+        target = S3Target("s3://mybucket/reports/daily?", client=client)
+
+        with target.open("w") as stream:
+            stream.write("requested report")
+
+        with bucket.Object("reports/daily?").get()["Body"] as body:
+            self.assertEqual(body.read(), b"requested report")
+        with bucket.Object("reports/daily").get()["Body"] as body:
+            self.assertEqual(body.read(), b"plain report")
+
     def test_read_with_session(self):
         client = S3Client(AWS_ACCESS_KEY, AWS_SECRET_KEY, AWS_SESSION_TOKEN)
         create_bucket()
