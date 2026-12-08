@@ -82,6 +82,40 @@ test("computeRowsSelfDeps", function () {
     deepEqual(rowSizes, [1, 1])
 });
 
+test("computeRowsIndirectSelfDeps", function () {
+    // A1 -> B -> C -> A2, where C is first reached through the longer path D -> E -> C
+    var R = {name: "R", taskId: "R", deps: ["D", "A1"], depth: -1}
+    var A1 = {name: "A", taskId: "A1", deps: ["B"], depth: -1}
+    var A2 = {name: "A", taskId: "A2", deps: [], depth: -1}
+    var B = {name: "B", taskId: "B", deps: ["C"], depth: -1}
+    var C = {name: "C", taskId: "C", deps: ["A2"], depth: -1}
+    var D = {name: "D", taskId: "D", deps: ["E"], depth: -1}
+    var E = {name: "E", taskId: "E", deps: ["C"], depth: -1}
+    var nodes = [R, A1, A2, B, C, D, E]
+    var nodeIndex = {"R": 0, "A1": 1, "A2": 2, "B": 3, "C": 4, "D": 5, "E": 6}
+    var rowSizes = Graph.testableMethods.computeRows(nodes, nodeIndex)
+    equal(A1.depth, 1)
+    equal(B.depth, 2)
+    equal(C.depth, 3)
+    equal(A2.depth, 4)
+    deepEqual(rowSizes, [1, 2, 2, 1, 1])
+});
+
+test("computeRowsRootNameRepeated", function () {
+    var A1 = {name: "A", taskId: "A1", deps: ["B"], depth: -1}
+    var B = {name: "B", taskId: "B", deps: ["C"], depth: -1}
+    var C = {name: "C", taskId: "C", deps: ["A2"], depth: -1}
+    var A2 = {name: "A", taskId: "A2", deps: [], depth: -1}
+    var nodes = [A1, B, C, A2]
+    var nodeIndex = {"A1": 0, "B": 1, "C": 2, "A2": 3}
+    var rowSizes = Graph.testableMethods.computeRows(nodes, nodeIndex)
+    deepEqual(rowSizes, [1, 1, 1, 1])
+    $.each(nodes, function(i, n) {
+        equal(n.depth, i)
+        equal(n.xOrder, 0)
+    });
+});
+
 test("computeRowsGrouped", function() {
     var A0 = {name: "A", taskId: "A0", deps: ["D0", "B0"], depth: -1}
     var B0 = {name: "B", taskId: "B0", deps: ["C1", "C2"], depth: -1}
