@@ -162,7 +162,7 @@ class Date(DateInterval):
         super(Date, self).__init__(a, b)
 
     def to_string(self):
-        return self.date_a.strftime("%Y-%m-%d")
+        return "%04d-%02d-%02d" % (self.date_a.year, self.date_a.month, self.date_a.day)
 
     @classmethod
     def from_date(cls, d):
@@ -213,7 +213,7 @@ class Month(DateInterval):
         super(Month, self).__init__(date_a, date_b)
 
     def to_string(self):
-        return self.date_a.strftime("%Y-%m")
+        return "%04d-%02d" % (self.date_a.year, self.date_a.month)
 
     @classmethod
     def from_date(cls, d):
@@ -233,7 +233,7 @@ class Year(DateInterval):
         super(Year, self).__init__(date_a, date_b)
 
     def to_string(self):
-        return self.date_a.strftime("%Y")
+        return "%04d" % self.date_a.year
 
     @classmethod
     def from_date(cls, d):
@@ -254,7 +254,7 @@ class Custom(DateInterval):
     """
 
     def to_string(self):
-        return "-".join([d.strftime("%Y-%m-%d") for d in (self.date_a, self.date_b)])
+        return "-".join("%04d-%02d-%02d" % (d.year, d.month, d.day) for d in (self.date_a, self.date_b))
 
     @classmethod
     def parse(cls, s):
