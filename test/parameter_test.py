@@ -365,8 +365,12 @@ class ParameterTest(LuigiTestCase):
 
     def test_tuple_serialize_parse_scalars_and_dicts(self):
         a = luigi.TupleParameter()
+        self.assertEqual((True, None), a.parse("[true, null]"))
+        self.assertEqual((True, False), a.parse(a.serialize((True, False))))
+        self.assertEqual((1.5, None, True), a.parse(a.serialize((1.5, None, True))))
         for b_tuple in [(True, False), (1.5, None, True), ({"a": 1}, {"b": [1, 2]}), ("x", 1, (2, 3))]:
-            self.assertEqual(a.normalize(b_tuple), a.normalize(a.parse(a.serialize(b_tuple))))
+            with self.subTest(b_tuple=b_tuple):
+                self.assertEqual(a.normalize(b_tuple), a.normalize(a.parse(a.serialize(b_tuple))))
 
     def test_parse_list_without_batch_method(self):
         param = luigi.Parameter()

@@ -1537,8 +1537,9 @@ class TupleParameter(ListParameter[ListT]):
             return tuple(result)  # if this causes an error, let that error be raised.
 
     def _convert_iterable_to_tuple(self, x):
-        # Only convert nested lists; scalars (numbers, booleans, None), strings and
-        # dicts are kept as they are.
+        # Only convert top-level nested lists, one level deep (``normalize()`` freezes
+        # anything deeper); scalars (numbers, booleans, None), strings and dicts are
+        # kept as they are.
         if isinstance(x, list):
             return tuple(x)
         return x
