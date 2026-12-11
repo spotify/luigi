@@ -17,6 +17,7 @@
 
 import datetime
 
+import pytest
 from helpers import LuigiTestCase, in_parse
 
 import luigi
@@ -132,3 +133,59 @@ class DateIntervalTest(LuigiTestCase):
             for from_b, to_b, di_b in dates:
                 for op in operators:
                     self.assertEqual(op((from_a, to_a), (from_b, to_b)), op(di_a, di_b))
+
+
+@pytest.mark.parametrize("year", [1, 42, 999, 2000], ids=["year-0001", "year-0042", "year-0999", "year-2000"])
+@pytest.mark.parametrize("kind", ["year", "month", "date", "custom"])
+def test_iso_year_parameter_round_trip(year, kind):
+    # Start with legitimate ISO text through the public parameter API.
+    # Low years are uncommon, but are valid and must retain the four-digit year.
+    text = f"{year:04d}"
+    if kind == "month":
+        text += "-02"
+    elif kind == "date":
+        text += "-02-03"
+    elif kind == "custom":
+        text += f"-02-03-{year:04d}-02-07"
+
+    parameter = DI()
+    interval = parameter.parse(text)
+    serialized = parameter.serialize(interval)
+    try:
+        restored = parameter.parse(serialized)
+    except ValueError as error:
+        pytest.fail(f"Valid ISO interval {text!r} serialized to unparseable {serialized!r}: {error}")
+
+    assert serialized == text
+    assert type(restored) is type(interval)
+    assert restored.date_a == interval.date_a
+    assert restored.date_b == interval.date_b
+
+
+def test_custom_datetime_endpoints_keep_date_only_serialization():
+    start = datetime.datetime(2000, 2, 3, 12, 34, 56)
+    end = datetime.datetime(2000, 2, 7, 7, 8, 9)
+    interval = luigi.date_interval.Custom(start, end)
+    parameter = DI()
+
+    serialized = parameter.serialize(interval)
+    restored = parameter.parse(serialized)
+
+    assert serialized == "2000-02-03-2000-02-07"
+    assert isinstance(restored, luigi.date_interval.Custom)
+    assert restored.date_a == start.date()
+    assert restored.date_b == end.date()
+
+
+def test_date_from_datetime_keeps_date_only_serialization():
+    value = datetime.datetime(2000, 2, 3, 12, 34, 56)
+    interval = luigi.date_interval.Date.from_date(value)
+    parameter = DI()
+
+    serialized = parameter.serialize(interval)
+    restored = parameter.parse(serialized)
+
+    assert serialized == "2000-02-03"
+    assert isinstance(restored, luigi.date_interval.Date)
+    assert restored.date_a == value.date()
+    assert restored.date_b == value.date() + datetime.timedelta(days=1)
