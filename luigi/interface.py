@@ -46,7 +46,13 @@ class core(task.Config):
     use_cmdline_section = False
     ignore_unconsumed = {
         "autoload_range",
+        "history_filename",
         "no_configure_logging",
+        "rpc_connect_timeout",
+        "rpc_log_retries",
+        "rpc_retry_attempts",
+        "rpc_retry_wait",
+        "tmp_dir",
     }
 
     local_scheduler = parameter.BoolParameter(default=False, description="Use an in-memory central scheduler. Useful for testing.", always_in_help=True)

@@ -16,6 +16,7 @@
 #
 
 import sys
+import warnings
 
 from helpers import LuigiTestCase, with_config
 from mock import MagicMock, Mock, patch
@@ -220,3 +221,24 @@ class CoreConfigTest(LuigiTestCase):
         from luigi.interface import core
 
         self.assertEqual(1234, core().parallel_scheduling_processes)
+
+    @with_config(
+        {
+            "core": {
+                "history_filename": "history",
+                "rpc_connect_timeout": "10.0",
+                "rpc_log_retries": "true",
+                "rpc_retry_attempts": "3",
+                "rpc_retry_wait": "30",
+                "tmp_dir": "/tmp",
+            }
+        }
+    )
+    def test_options_read_outside_core_class_are_not_unconsumed(self):
+        # A class warns once per option, so start from an empty record.
+        with patch.object(core, "_unconsumed_params", set(), create=True), warnings.catch_warnings(record=True) as w:
+            warnings.filterwarnings(action="ignore", category=Warning)
+            warnings.simplefilter(action="always", category=luigi.parameter.UnconsumedParameterWarning)
+            core()
+
+        self.assertEqual([], [str(warning.message) for warning in w])
