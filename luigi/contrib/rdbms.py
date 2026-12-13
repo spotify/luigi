@@ -208,7 +208,7 @@ class CopyToTable(luigi.task.MixinNaiveBulkComplete, _MetadataColumnsMixin, luig
     # options
     null_values = (None,)  # container of values that should be inserted as NULL values
 
-    column_separator = "\t"  # how columns are separated in the file copied into postgres
+    column_separator = "\t"  # how columns are separated in the file copied into postgres (COPY output); postgres input uses input_column_separator
 
     def create_table(self, connection):
         """
