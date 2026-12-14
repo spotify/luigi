@@ -72,8 +72,10 @@ class SafeExtractor:
         Returns:
             bool: True if the target path is within the directory, False otherwise.
         """
-        abs_directory = os.path.abspath(directory)
-        abs_target = os.path.abspath(target)
+        # realpath (not abspath) so a pre-existing symlink inside the
+        # directory cannot redirect a member outside it.
+        abs_directory = os.path.realpath(directory)
+        abs_target = os.path.realpath(target)
         try:
             return os.path.commonpath([abs_directory, abs_target]) == abs_directory
         except ValueError:
@@ -100,4 +102,16 @@ class SafeExtractor:
                 member_path = os.path.join(self.path, member.name)
                 if not self._is_within_directory(self.path, member_path):
                     raise RuntimeError("Attempted Path Traversal in Tar File")
+                if member.issym() or member.islnk():
+                    # A link member can point outside the directory even
+                    # when its own name is inside it; a later member (or a
+                    # reader of the extracted tree) then escapes through
+                    # the link. Symlink targets are relative to the link's
+                    # directory, hardlink targets to the extraction root.
+                    if member.issym():
+                        link_target = os.path.join(os.path.dirname(member_path), member.linkname)
+                    else:
+                        link_target = os.path.join(self.path, member.linkname)
+                    if not self._is_within_directory(self.path, link_target):
+                        raise RuntimeError("Attempted Path Traversal in Tar File")
             tar.extractall(self.path, members, numeric_owner=numeric_owner)

@@ -22,6 +22,7 @@ Safe Extractor Test
 Tests for the Safe Extractor class in luigi.safe_extractor module.
 """
 
+import io
 import os
 import shutil
 import tarfile
@@ -135,6 +136,101 @@ class TestSafeExtract(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             extractor.safe_extract(tar_path)
         self.assertFalse(os.path.exists(os.path.join(self.temp_dir, "out-evil")))
+
+    def _make_link_tar(self, tar_path, members):
+        with tarfile.open(tar_path, "w") as tar:
+            for member in members:
+                data = member.pop("data", None)
+                info = tarfile.TarInfo(member.pop("name"))
+                for key, value in member.items():
+                    setattr(info, key, value)
+                if data is not None:
+                    info.size = len(data)
+                    tar.addfile(info, io.BytesIO(data))
+                else:
+                    tar.addfile(info)
+
+    def test_safe_extract_with_symlink_escape(self):
+        """A symlink member pointing outside, plus a file through it, is rejected."""
+        out_dir = os.path.join(self.temp_dir, "out")
+        evil_dir = os.path.join(self.temp_dir, "evil")
+        os.makedirs(out_dir)
+        os.makedirs(evil_dir)
+        tar_path = os.path.join(self.temp_dir, "symlink.tar")
+        self._make_link_tar(
+            tar_path,
+            [
+                {"name": "link", "type": tarfile.SYMTYPE, "linkname": evil_dir},
+                {"name": "link/payload.txt", "data": b"pwned\n"},
+            ],
+        )
+
+        with self.assertRaises(RuntimeError):
+            SafeExtractor(out_dir).safe_extract(tar_path)
+        self.assertFalse(os.path.exists(os.path.join(evil_dir, "payload.txt")))
+
+    def test_safe_extract_with_relative_symlink_escape(self):
+        """A relative symlink target escaping the directory is rejected."""
+        out_dir = os.path.join(self.temp_dir, "out")
+        os.makedirs(out_dir)
+        tar_path = os.path.join(self.temp_dir, "rel-symlink.tar")
+        self._make_link_tar(
+            tar_path,
+            [{"name": "sub/link", "type": tarfile.SYMTYPE, "linkname": "../../evil"}],
+        )
+
+        with self.assertRaises(RuntimeError):
+            SafeExtractor(out_dir).safe_extract(tar_path)
+
+    def test_safe_extract_with_hardlink_escape(self):
+        """A hardlink member pointing at a file outside is rejected."""
+        out_dir = os.path.join(self.temp_dir, "out")
+        os.makedirs(out_dir)
+        secret = os.path.join(self.temp_dir, "secret.txt")
+        with open(secret, "w") as f:
+            f.write("secret")
+        tar_path = os.path.join(self.temp_dir, "hardlink.tar")
+        self._make_link_tar(
+            tar_path,
+            [{"name": "hard", "type": tarfile.LNKTYPE, "linkname": secret}],
+        )
+
+        with self.assertRaises(RuntimeError):
+            SafeExtractor(out_dir).safe_extract(tar_path)
+        self.assertFalse(os.path.exists(os.path.join(out_dir, "hard")))
+
+    def test_safe_extract_with_internal_links(self):
+        """Symlinks and hardlinks that stay inside the directory still extract."""
+        out_dir = os.path.join(self.temp_dir, "out")
+        os.makedirs(out_dir)
+        tar_path = os.path.join(self.temp_dir, "internal.tar")
+        self._make_link_tar(
+            tar_path,
+            [
+                {"name": "real.txt", "data": b"hello\n"},
+                {"name": "sym", "type": tarfile.SYMTYPE, "linkname": "real.txt"},
+                {"name": "hard", "type": tarfile.LNKTYPE, "linkname": "real.txt"},
+            ],
+        )
+
+        SafeExtractor(out_dir).safe_extract(tar_path)
+        for name in ("real.txt", "sym", "hard"):
+            with open(os.path.join(out_dir, name)) as f:
+                self.assertEqual(f.read(), "hello\n")
+
+    def test_safe_extract_through_preexisting_symlink(self):
+        """A member routed through a pre-existing symlink to outside is rejected."""
+        out_dir = os.path.join(self.temp_dir, "out")
+        evil_dir = os.path.join(self.temp_dir, "evil")
+        os.makedirs(out_dir)
+        os.makedirs(evil_dir)
+        os.symlink(evil_dir, os.path.join(out_dir, "link"))
+        tar_path = os.path.join(self.temp_dir, "preexisting.tar")
+        self._make_link_tar(tar_path, [{"name": "link/payload.txt", "data": b"pwned\n"}])
+
+        with self.assertRaises(RuntimeError):
+            SafeExtractor(out_dir).safe_extract(tar_path)
+        self.assertFalse(os.path.exists(os.path.join(evil_dir, "payload.txt")))
 
 
 if __name__ == "__main__":
