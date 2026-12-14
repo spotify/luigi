@@ -98,13 +98,31 @@ class MockFileSystemTest(unittest.TestCase):
         self.assertTrue(self.fs.exists(self.path))
 
     def test_remove(self):
+        self._touch(self.path3)
         self.fs.remove(self.path)
         self.assertFalse(self.fs.exists(self.path))
+        self.assertTrue(self.fs.exists(self.path3))
 
     def test_remove_recursive(self):
+        self._touch("/tmp2/foo")
         self.fs.remove("/tmp", recursive=True)
         self.assertFalse(self.fs.exists(self.path))
         self.assertFalse(self.fs.exists(self.path2))
+        self.assertTrue(self.fs.exists("/tmp2/foo"))
+
+    def test_remove_recursive_with_path_separators(self):
+        for separator in ("/", "\\"):
+            for path in ("dir", "dir" + separator):
+                with self.subTest(path=path):
+                    child = "dir" + separator + "file"
+                    self._touch(child)
+                    self.fs.remove(path)
+                    self.assertFalse(self.fs.exists(child))
+
+    def test_remove_empty_path_clears_all_files(self):
+        self._touch("relative")
+        self.fs.remove("")
+        self.assertEqual(self.fs.listdir(""), [])
 
     def test_rename(self):
         self.fs.rename(self.path, self.path3)

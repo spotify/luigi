@@ -61,9 +61,13 @@ class MockFileSystem(target.FileSystem):
         Removes the given mockfile. skip_trash doesn't have any meaning.
         """
         if recursive:
+            # An empty path clears the entire mock filesystem.
+            if path == "":
+                return self.clear()
+            prefix = path if path.endswith(("/", "\\")) else (path + "/", path + "\\")
             to_delete = []
             for s in self.get_all_data().keys():
-                if s.startswith(path):
+                if s == path or s.startswith(prefix):
                     to_delete.append(s)
             for s in to_delete:
                 self.get_all_data().pop(s)
