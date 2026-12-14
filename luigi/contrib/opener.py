@@ -118,7 +118,15 @@ class OpenerRegistry:
         opener = self.get_opener(target.scheme)
         query = opener.conform_query(target.query)
 
-        target = opener.get_target(target.scheme, target.path, target.fragment, target.username, target.password, target.hostname, target.port, query, **kwargs)
+        # urlsplit lower-cases the hostname, but the openers use it as data: the
+        # first component of a local path, or an S3 bucket. Take it from the
+        # netloc instead, where it keeps the case it was written in.
+        hostname = target.hostname
+        host = target.netloc.rpartition("@")[2]
+        if hostname and host.lower().startswith(hostname):
+            hostname = host[: len(hostname)]
+
+        target = opener.get_target(target.scheme, target.path, target.fragment, target.username, target.password, hostname, target.port, query, **kwargs)
         target.opener_path = target_uri
 
         return target

@@ -94,6 +94,29 @@ class TestOpenerTarget(unittest.TestCase):
         OpenerTarget(local_file)
         s3_init_patch.assert_called_with("s3://zefr/foo/bar.txt", foo="hello", bar="true")
 
+    def test_mock_target_keeps_case(self):
+        """Verify the first path component of a mock url keeps its case"""
+        target = OpenerTarget("mock://Foo/Bar.txt")
+        self.assertEqual("Foo/Bar.txt", target.path)
+
+    def test_local_target_relative_keeps_case(self):
+        """Verify the first path component of a relative local url keeps its case"""
+        target = OpenerTarget("file://Relative/Foo/Bar.txt")
+        self.assertEqual("Relative/Foo/Bar.txt", target.path)
+
+    def test_target_keeps_case_with_userinfo_and_port(self):
+        """Verify user info and a port do not end up in the path"""
+        self.assertEqual("Dir/x.txt", OpenerTarget("mock://user:secret@Dir/x.txt").path)
+        self.assertEqual("Dir/x.txt", OpenerTarget("mock://Dir:80/x.txt").path)
+
+    @mock.patch("luigi.contrib.s3.S3Target.__init__")
+    def test_s3_parse_keeps_bucket_case(self, s3_init_patch):
+        """Verify the bucket of an s3 url keeps its case"""
+        s3_init_patch.return_value = None
+
+        OpenerTarget("s3://MyBucket/foo/bar.txt")
+        s3_init_patch.assert_called_with("s3://MyBucket/foo/bar.txt")
+
     def test_binary_support(self):
         """
         Make sure keyword arguments are preserved through the OpenerTarget
