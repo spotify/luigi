@@ -211,6 +211,15 @@ class LocalTargetTest(unittest.TestCase, FileSystemTargetTestMixin):
         self.assertEqual(b"a\nb\nc\nd", b)
         self.assertEqual(b"a\r\nb\r\nc\r\nd", c)
 
+    def test_open_text_modes(self):
+        t = self.create_target()
+
+        with t.open("wt") as f:
+            f.write("a\nb\n")
+
+        with t.open("rt") as f:
+            self.assertEqual("a\nb\n", f.read())
+
     def theoretical_io_modes(self, rwax="rwax", bt=["", "b", "t"], plus=["", "+"]):
         p = itertools.product(rwax, plus, bt)
         return {"".join(c) for c in list(itertools.chain.from_iterable([itertools.permutations(m) for m in p]))}

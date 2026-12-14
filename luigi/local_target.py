@@ -162,7 +162,9 @@ class LocalTarget(FileSystemTarget):
             return self.format.pipe_writer(atomic_file(self.path))
 
         elif rwmode == "r":
-            fileobj = FileWrapper(io.BufferedReader(io.FileIO(self.path, mode)))
+            # io.FileIO is binary only and rejects "t"; decoding to text is done
+            # by self.format, so open the file with the flag stripped.
+            fileobj = FileWrapper(io.BufferedReader(io.FileIO(self.path, rwmode)))
             return self.format.pipe_reader(fileobj)
 
         else:
