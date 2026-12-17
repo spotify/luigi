@@ -16,9 +16,9 @@
 #
 
 import bz2
+import glob
 import gzip
 import io
-import glob
 import itertools
 import os
 import random
