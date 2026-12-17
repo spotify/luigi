@@ -353,5 +353,12 @@ class AtomicLocalFile(io.BufferedWriter):
     ) -> None:
         "Close/commit the file if there are no exception"
         if exc_type:
+            # Discard the temporary file instead of committing it, and
+            # close the underlying file rather than leaving both to __del__.
+            try:
+                super(AtomicLocalFile, self).close()
+            finally:
+                if os.path.exists(self.tmp_path):
+                    os.remove(self.tmp_path)
             return
         super(AtomicLocalFile, self).__exit__(exc_type, exc, traceback)

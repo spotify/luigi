@@ -18,6 +18,7 @@
 import bz2
 import gzip
 import io
+import glob
 import itertools
 import os
 import random
@@ -293,6 +294,17 @@ class TmpFileTest(unittest.TestCase):
         path = t.path
         del t  # should remove the underlying file
         self.assertFalse(os.path.exists(path))
+
+    def test_exception_discards_tmp_file(self):
+        t = LocalTarget(is_tmp=True)
+        with self.assertRaises(RuntimeError):
+            with t.open("w") as p:
+                print("test", file=p)
+                raise RuntimeError("boom")
+        # The output was not committed, and no temporary file is left
+        # behind for the destructor to clean up later.
+        self.assertFalse(t.exists())
+        self.assertEqual(glob.glob(t.path + "-luigi-tmp-*"), [])
 
 
 class FileSystemTest(unittest.TestCase):
