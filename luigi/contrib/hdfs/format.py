@@ -39,9 +39,9 @@ class HdfsAtomicWritePipe(luigi.format.OutputPipeProcessWrapper):
         mkdir(parent_dir, parents=True, raise_if_exists=False)
         super(HdfsAtomicWritePipe, self).__init__(load_hadoop_cmd() + ["fs", "-put", "-", self.tmppath])
 
-    def abort(self):
+    def abort(self, *args):
         logger.info("Aborting %s('%s'). Removing temporary file '%s'", self.__class__.__name__, self.path, self.tmppath)
-        super(HdfsAtomicWritePipe, self).abort()
+        super(HdfsAtomicWritePipe, self).abort(*args)
         remove(self.tmppath, skip_trash=True)
 
     def close(self):
@@ -69,9 +69,9 @@ class HdfsAtomicWriteDirPipe(luigi.format.OutputPipeProcessWrapper):
         self.datapath = self.tmppath + ("/data%s" % data_extension)
         super(HdfsAtomicWriteDirPipe, self).__init__(load_hadoop_cmd() + ["fs", "-put", "-", self.datapath])
 
-    def abort(self):
+    def abort(self, *args):
         logger.info("Aborting %s('%s'). Removing temporary dir '%s'", self.__class__.__name__, self.path, self.tmppath)
-        super(HdfsAtomicWriteDirPipe, self).abort()
+        super(HdfsAtomicWriteDirPipe, self).abort(*args)
         remove(self.tmppath, skip_trash=True)
 
     def close(self):

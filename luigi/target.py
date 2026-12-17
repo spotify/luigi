@@ -338,8 +338,15 @@ class AtomicLocalFile(io.BufferedWriter):
         raise NotImplementedError()
 
     def __del__(self) -> None:
-        if os.path.exists(self.tmp_path):
-            os.remove(self.tmp_path)
+        try:
+            # Close the underlying file first: removing a still-open file
+            # raises PermissionError on Windows. Bypass close(), which
+            # would move the temporary file to its final destination.
+            super(AtomicLocalFile, self).close()
+            if os.path.exists(self.tmp_path):
+                os.remove(self.tmp_path)
+        except (AttributeError, OSError):
+            pass
 
     @property
     def tmp_path(self) -> str:

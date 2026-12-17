@@ -306,6 +306,17 @@ class TmpFileTest(unittest.TestCase):
         self.assertFalse(t.exists())
         self.assertEqual(glob.glob(t.path + "-luigi-tmp-*"), [])
 
+    def test_exception_discards_tmp_file_with_gzip_format(self):
+        t = LocalTarget(is_tmp=True, format=luigi.format.Gzip)
+        with self.assertRaises(RuntimeError):
+            with t.open("w") as p:
+                p.write(b"test")
+                raise RuntimeError("boom")
+        # The gzip pipe must forward the exception to the atomic file so
+        # its temporary file is discarded, not left for __del__.
+        self.assertFalse(t.exists())
+        self.assertEqual(glob.glob(t.path + "-luigi-tmp-*"), [])
+
 
 class FileSystemTest(unittest.TestCase):
     path = "/tmp/luigi-test-dir"

@@ -202,7 +202,7 @@ class OutputPipeProcessWrapper:
         if type is None:
             self.close()
         else:
-            self.abort()
+            self.abort(type, value, traceback)
 
     def __enter__(self):
         return self
@@ -215,8 +215,19 @@ class OutputPipeProcessWrapper:
         else:
             raise RuntimeError("Error when executing command %s" % self._command)
 
-    def abort(self):
+    def abort(self, exc_type=None, exc_value=None, traceback=None):
         self._finish()
+        if self._output_pipe is not None:
+            # Forward the failure so an atomic output pipe discards its
+            # temporary file instead of leaving it open for __del__.
+            if exc_type is None:
+                exc_type = RuntimeError
+                exc_value = RuntimeError("Output pipe aborted")
+            exit_method = getattr(self._output_pipe, "__exit__", None)
+            if exit_method is not None:
+                exit_method(exc_type, exc_value, traceback)
+            else:
+                self._output_pipe.close()
 
     def __getattr__(self, name):
         if name in ["_process", "_output_pipe"]:
