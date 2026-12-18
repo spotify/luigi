@@ -76,6 +76,28 @@ class TestEchoTask(ExternalProgramTask):
 
 
 @pytest.mark.contrib
+@pytest.mark.parametrize("capture_output", [False, True])
+@patch("luigi.contrib.external_program.Process")
+@patch("luigi.contrib.external_program.subprocess.Popen")
+def test_tracking_url_stops_at_eof(popen, process, capture_output):
+    task = TestEchoTask(capture_output=capture_output, stream_for_searching_tracking_url="stdout", tracking_url_pattern=r"Hello, (.*)!")
+    line = b"Hello, world!"
+    popen.return_value.stdout.readline.side_effect = [line, b"", AssertionError("read past EOF")]
+    process.return_value.is_alive.return_value = False
+    output = mock.Mock()
+    kwargs = {"stdout": output} if capture_output else {}
+
+    with patch.object(task, "set_tracking_url") as set_tracking_url:
+        with task._proc_with_tracking_url_context(task.program_args(), kwargs):
+            # Run the tracker inline so any exception fails the test.
+            process.call_args[1]["target"]()
+
+    set_tracking_url.assert_called_once_with("world")
+    if capture_output:
+        assert output.method_calls == [call.write(line), call.flush()]
+
+
+@pytest.mark.contrib
 class ExternalProgramTaskTest(unittest.TestCase):
     @patch("luigi.contrib.external_program.subprocess.Popen")
     def test_run(self, proc):

@@ -38,7 +38,6 @@ import sys
 import tempfile
 from contextlib import contextmanager
 from multiprocessing import Process
-from time import sleep
 
 import luigi
 from luigi.parameter import ParameterVisibility
@@ -177,7 +176,6 @@ class ExternalProgramTask(luigi.Task):
 
     @contextmanager
     def _proc_with_tracking_url_context(self, proc_args, proc_kwargs):
-        time_to_sleep = 0.5
         file_to_write = proc_kwargs.get(self.stream_for_searching_tracking_url)
         proc_kwargs.update({self.stream_for_searching_tracking_url: subprocess.PIPE})
         main_proc = subprocess.Popen(proc_args, **proc_kwargs)
@@ -189,16 +187,14 @@ class ExternalProgramTask(luigi.Task):
             If tmp_stdout is passed, also appends lines to this file.
             """
             pattern = re.compile(self.tracking_url_pattern)
-            for new_line in iter(pipe_to_read.readline, ""):
-                if new_line:
-                    if file_to_write:
-                        file_to_write.write(new_line)
-                    match = re.search(pattern, new_line.decode("utf-8"))
-                    if match:
-                        self.set_tracking_url(self.build_tracking_url(match.group(1)))
-                else:
-                    file_to_write.flush()
-                    sleep(time_to_sleep)
+            for new_line in iter(pipe_to_read.readline, b""):
+                if file_to_write is not None:
+                    file_to_write.write(new_line)
+                match = re.search(pattern, new_line.decode("utf-8"))
+                if match:
+                    self.set_tracking_url(self.build_tracking_url(match.group(1)))
+            if file_to_write is not None:
+                file_to_write.flush()
 
         track_proc = Process(target=_track_url_by_pattern)
         try:
@@ -207,7 +203,7 @@ class ExternalProgramTask(luigi.Task):
                 yield main_proc
         finally:
             # need to wait a bit to let the subprocess read the last lines
-            track_proc.join(time_to_sleep * 2)
+            track_proc.join(1)
             if track_proc.is_alive():
                 track_proc.terminate()
             pipe_to_read.close()
