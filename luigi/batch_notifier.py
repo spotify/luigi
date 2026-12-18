@@ -38,6 +38,7 @@ class ExplQueue(collections.OrderedDict):
         super(ExplQueue, self).__init__()
 
     def enqueue(self, item):
+        item = str(item)
         self.pop(item, None)
         self[item] = datetime.now()
         if len(self) > self.num_items:
