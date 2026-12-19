@@ -1707,7 +1707,11 @@ class ChoiceParameter(Parameter[ChoiceType]):
         self.description += "Choices: {" + ", ".join(str(choice) for choice in self._choices) + "}"
 
     def parse(self, x):
-        var = self._var_type(x)
+        if self._var_type is bool and isinstance(x, str):
+            # bool("False") is True, so use the boolean string parser instead.
+            var = BoolParameter().parse(x)
+        else:
+            var = self._var_type(x)
         return self.normalize(var)
 
     def normalize(self, x):
