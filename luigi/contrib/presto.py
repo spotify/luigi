@@ -151,8 +151,9 @@ class PrestoTarget(luigi.Target):
             message = exception.message["message"]
             if pattern.match(message):
                 return True
-        finally:
+        except (AttributeError, KeyError, TypeError):
             return False
+        return False
 
     def count(self):
         if not self._count:
