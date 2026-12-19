@@ -629,6 +629,18 @@ class ExecutionSummaryTest(LuigiTestCase):
         self.assertNotIn("00:00:00", s)
         self.assertNotIn("\n\n\n", s)
 
+    def test_date_range_at_calendar_limit(self):
+        class Daily(RunOnceTask):
+            day = luigi.DateParameter()
+
+        class AllDays(luigi.WrapperTask):
+            def requires(self):
+                for offset in range(4):
+                    yield Daily(datetime.date.max - datetime.timedelta(days=offset))
+
+        self.run_task(AllDays())
+        self.assertIn("4 Daily(day=9999-12-28...9999-12-31)", self.summary())
+
     def test_with_ranges_minutes(self):
 
         start = datetime.datetime(1998, 3, 23, 1, 50)

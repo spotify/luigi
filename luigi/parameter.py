@@ -405,7 +405,8 @@ class Parameter(Generic[T]):
         MyTask(num=2), MyTask(num=3)`` to ``MyTask(num=1..3)``.
 
         :param value: The value
-        :return: The next value, like "value + 1". Or ``None`` if there's no enumerable ordering.
+        :return: The next value, like "value + 1". Or ``None`` if there's no enumerable ordering
+            or the next value cannot be represented.
         """
         return None
 
@@ -584,7 +585,10 @@ class DateParameter(_DateParameterBase):
     date_format = "%Y-%m-%d"
 
     def next_in_enumeration(self, value):
-        return value + datetime.timedelta(days=self.interval)
+        try:
+            return value + datetime.timedelta(days=self.interval)
+        except OverflowError:
+            return None
 
     def normalize(self, x):
         if x is None:
@@ -628,7 +632,10 @@ class MonthParameter(DateParameter):
         return datetime.date(year=year, month=month, day=1)
 
     def next_in_enumeration(self, value):
-        return self._add_months(value, self.interval)
+        try:
+            return self._add_months(value, self.interval)
+        except ValueError:
+            return None
 
     def normalize(self, x):
         if x is None:
@@ -655,7 +662,10 @@ class YearParameter(DateParameter):
     date_format = "%Y"
 
     def next_in_enumeration(self, value):
-        return value.replace(year=value.year + self.interval)
+        try:
+            return value.replace(year=value.year + self.interval)
+        except ValueError:
+            return None
 
     def normalize(self, x):
         if x is None:
@@ -736,7 +746,10 @@ class _DatetimeParameterBase(Parameter[datetime.datetime]):
         return dt - datetime.timedelta(seconds=delta % granularity)
 
     def next_in_enumeration(self, value):
-        return value + self._timedelta * self.interval
+        try:
+            return value + self._timedelta * self.interval
+        except OverflowError:
+            return None
 
 
 class DateHourParameter(_DatetimeParameterBase):
