@@ -318,6 +318,44 @@ built-in solutions. In the case of you're dealing with a file system
 should ensure that the way you're writing your final output directory is
 atomic.
 
+Writing local files when the writer needs a file extension
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+:meth:`~luigi.target.FileSystemTarget.temporary_path` adds a random suffix
+after the file extension. A writer that infers the format from the path
+will see a name like ``preview.png-luigi-tmp-1234567890``. If the writer
+accepts an explicit format, pass it when writing to the temporary path.
+For example, Pillow accepts ``image.save(tmp_path, format="PNG")``.
+
+If the writer requires a specific extension, use a temporary directory
+beside the local target. Give the file its final name inside that directory,
+then move it to the exact path Luigi provided. This example requires Pillow
+(``python -m pip install Pillow``) and uses its automatic format detection.
+
+.. code-block:: python
+
+    from pathlib import Path
+    from tempfile import TemporaryDirectory
+
+    import luigi
+    from PIL import Image
+
+    target = luigi.LocalTarget("output/preview.png")
+    image = Image.new("RGB", (2, 2), "blue")
+    with target.temporary_path() as tmp_path:
+        with TemporaryDirectory(dir=Path(tmp_path).parent) as directory:
+            staged = Path(directory) / Path(target.path).name
+            image.save(staged)
+            staged.replace(tmp_path)
+
+    with Image.open(target.path) as result:
+        assert result.format == "PNG"
+
+Luigi creates the parent directory on entry and moves the file to its
+final path on successful exit. If the writer raises an exception, the
+temporary directory removes the partial file. Use this pattern for a
+single file. It does not publish any companion files the writer creates.
+
 Sending messages to tasks
 ~~~~~~~~~~~~~~~~~~~~~~~~~
 
