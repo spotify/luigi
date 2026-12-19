@@ -1129,6 +1129,33 @@ class TestParamWithDefaultFromConfig(LuigiTestCase):
         p = luigi.NumericalParameter(min_value=-3, max_value=7, var_type=int, config_path=dict(section="foo", name="bar"))
         self.assertEqual(-3, _value(p))
 
+    def testNumericalParameterNormalizeValidatesRange(self):
+        # Values passed to the task constructor go through normalize(), not
+        # parse(), so out-of-range values must be rejected there as well.
+        # Otherwise the task constructs fine and only fails when the worker
+        # rebuilds it from to_str_params().
+        class MyTask(luigi.Task):
+            x = luigi.NumericalParameter(var_type=float, min_value=0, max_value=10)
+
+        self.assertEqual(5.0, MyTask(x=5.0).x)
+        for value in (-1, 10, 11, float("inf"), float("-inf"), float("nan")):
+            with self.assertRaises(ValueError):
+                MyTask(x=value)
+
+    def testNumericalParameterNormalizePreservesIncomparableValue(self):
+        for var_type in (int, float):
+            p = luigi.NumericalParameter(var_type=var_type, min_value=0, max_value=10)
+            self.assertEqual("bad data", p.normalize("bad data"))
+
+    def testOptionalNumericalParameterNormalizeValidatesRange(self):
+        class MyTask(luigi.Task):
+            x = luigi.OptionalNumericalParameter(var_type=float, min_value=0, max_value=10)
+
+        self.assertIsNone(MyTask().x)
+        self.assertEqual(5.0, MyTask(x=5.0).x)
+        with self.assertRaises(ValueError):
+            MyTask(x=float("nan"))
+
     @with_config({"foo": {"bar": "3"}})
     def testChoiceParameter(self):
         p = luigi.ChoiceParameter(var_type=int, choices=[1, 2, 3], config_path=dict(section="foo", name="bar"))
