@@ -72,6 +72,16 @@ class WriteToFile(luigi.Task):
         f.close()
 
 
+class NestedOutputs(luigi.Task):
+    def output(self):
+        return {"parts": [luigi.LocalTarget("part-0"), luigi.LocalTarget("part-1")]}
+
+
+class NoneOutput(luigi.Task):
+    def output(self):
+        return None
+
+
 class FooBaseClass(luigi.Task):
     x = luigi.Parameter(default="foo_base_default")
 
@@ -313,6 +323,19 @@ class InvokeOverCmdlineTest(unittest.TestCase):
         self.assertEqual(0, returncode)
         self.assertTrue(stdout.find(b"[FileSystem] data/streams_2015_03_04_faked.tsv") != -1)
         self.assertTrue(stdout.find(b"[DB] localhost") != -1)
+
+    def test_deps_nested_outputs(self):
+        args = "python luigi/tools/deps.py --module cmdline_test NestedOutputs".split()
+        returncode, stdout, stderr = self._run_cmdline(args)
+        self.assertEqual(0, returncode, stderr)
+        self.assertIn(b"[FileSystem] part-0", stdout)
+        self.assertIn(b"[FileSystem] part-1", stdout)
+
+    def test_deps_none_output(self):
+        args = "python luigi/tools/deps.py --module cmdline_test NoneOutput".split()
+        returncode, stdout, stderr = self._run_cmdline(args)
+        self.assertEqual(0, returncode, stderr)
+        self.assertIn(b"to be determined", stdout)
 
     def test_deps_tree_py_script(self):
         """

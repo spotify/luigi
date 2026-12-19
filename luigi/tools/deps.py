@@ -37,7 +37,6 @@
 #
 
 import sys
-from collections.abc import Iterable
 
 import luigi.interface
 from luigi import parameter
@@ -115,17 +114,11 @@ def main():
     deps = find_deps_cli()
     for task in deps:
         task_output = task.output()
-
-        if isinstance(task_output, dict):
-            output_descriptions = [get_task_output_description(output) for label, output in task_output.items()]
-        elif isinstance(task_output, Iterable):
-            output_descriptions = [get_task_output_description(output) for output in task_output]
-        else:
-            output_descriptions = [get_task_output_description(task_output)]
-
+        # Keep the placeholder for an explicit None, which flatten would drop.
+        outputs = [None] if task_output is None else flatten(task_output)
         print("   TASK: {0}".format(task))
-        for desc in output_descriptions:
-            print("                       : {0}".format(desc))
+        for output in outputs:
+            print("                       : {0}".format(get_task_output_description(output)))
 
 
 if __name__ == "__main__":
