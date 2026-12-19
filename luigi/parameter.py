@@ -1644,7 +1644,7 @@ class OptionalNumericalParameter(OptionalParameterMixin[NumericalType], Numerica
 
     def __init__(
         self,
-        default: Union[Optional[NumericalType], _NoValueType] = _no_value,
+        default: Union[Optional[NumericalType], _NoValueType] = None,
         **kwargs: Unpack[_ParameterKwargs],
     ):
         NumericalParameter.__init__(self, default=default, **kwargs)  # type: ignore[arg-type, misc]
@@ -1783,7 +1783,7 @@ class OptionalChoiceParameter(OptionalParameterMixin[ChoiceType], ChoiceParamete
 
     def __init__(
         self,
-        default: Union[Optional[ChoiceType], _NoValueType] = _no_value,
+        default: Union[Optional[ChoiceType], _NoValueType] = None,
         var_type: Type[ChoiceType] = str,  # type: ignore[assignment]
         choices: Optional[Sequence[ChoiceType]] = None,
         **kwargs: Unpack[_ParameterKwargs],
