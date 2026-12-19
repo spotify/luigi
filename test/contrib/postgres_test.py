@@ -13,6 +13,7 @@
 # the License.
 
 import datetime
+import io
 
 import mock
 import pytest
@@ -184,3 +185,33 @@ class TestCopyToTableWithMetaColumns(unittest.TestCase):
 
         self.assertFalse(mock_add_columns.called)
         self.assertFalse(mock_update_columns.called)
+
+
+class DummyPipeInputPostgresImporter(DummyPostgresImporter):
+    input_column_separator = "|"
+
+
+class DummyPipeOutputPostgresImporter(DummyPostgresImporter):
+    column_separator = "|"
+
+
+@pytest.mark.postgres
+class TestCopyToTableRows(unittest.TestCase):
+    def _rows(self, task, data):
+        mock_target = mock.MagicMock()
+        mock_target.open.return_value = io.StringIO(data)
+
+        with mock.patch.object(task, "input", return_value=mock_target):
+            return list(task.rows())
+
+    def test_rows_custom_input_column_separator(self):
+        task = DummyPipeInputPostgresImporter(date=datetime.datetime(1991, 3, 24))
+        self.assertEqual(self._rows(task, "a|b\n"), [["a", "b"]])
+
+    def test_rows_default_input_column_separator(self):
+        task = DummyPostgresImporter(date=datetime.datetime(1991, 3, 24))
+        self.assertEqual(self._rows(task, "a\tb\n"), [["a", "b"]])
+
+    def test_rows_tab_input_unaffected_by_column_separator(self):
+        task = DummyPipeOutputPostgresImporter(date=datetime.datetime(1991, 3, 24))
+        self.assertEqual(self._rows(task, "a\tb\n"), [["a", "b"]])

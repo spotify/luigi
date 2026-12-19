@@ -304,7 +304,12 @@ class CopyToTable(rdbms.CopyToTable):
 
     To customize how to access data from an input task, override the `rows` method
     with a generator that yields each row as a tuple with fields ordered according to `columns`.
+
+    By default `rows` splits each input line on `input_column_separator`. This is separate
+    from `column_separator`, which is only used for the file sent to Postgres' ``COPY``.
     """
+
+    input_column_separator = "\t"  # how columns are separated in the input read by `rows`
 
     def rows(self):
         """
@@ -312,7 +317,7 @@ class CopyToTable(rdbms.CopyToTable):
         """
         with self.input().open("r") as fobj:
             for line in fobj:
-                yield line.strip("\n").split("\t")
+                yield line.rstrip("\n").split(self.input_column_separator)
 
     def map_column(self, value):
         """
