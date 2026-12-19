@@ -26,8 +26,10 @@ TODO foolproof against that kind of misuse?
 """
 
 import functools
+import glob as glob_module
 import itertools
 import logging
+import os
 import re
 import time
 import warnings
@@ -37,6 +39,7 @@ from datetime import date, datetime, timedelta, timezone
 from dateutil.relativedelta import relativedelta
 
 import luigi
+from luigi.local_target import LocalFileSystem
 from luigi.parameter import ParameterException
 from luigi.target import FileSystemTarget
 from luigi.task import Register, flatten_output
@@ -601,10 +604,26 @@ def _list_existing(filesystem, glob, paths):
     listing = []
     for g in sorted(globs):
         logger.debug("Listing %s", g)
-        if filesystem.exists(g):
+        if isinstance(filesystem, LocalFileSystem):
+            listing.extend(_list_local_glob(g))
+        elif filesystem.exists(g):
             listing.extend(filesystem.listdir(g))
     logger.debug("%d %s listings took %f s to return %d items", len(globs), filesystem.__class__.__name__, time.time() - time_start, len(listing))
     return set(listing)
+
+
+def _list_local_glob(glob):
+    """
+    Lists the entries directly inside every local directory matching glob.
+
+    ``LocalFileSystem.exists()`` and ``LocalFileSystem.listdir()`` take the
+    path literally, so the wildcards have to be expanded here. Only the direct
+    entries are listed, so directory outputs are found too.
+    """
+    for directory in glob_module.glob(glob):
+        if os.path.isdir(directory):
+            for name in os.listdir(directory):
+                yield os.path.join(directory, name)
 
 
 def infer_bulk_complete_from_fs(datetimes, datetime_to_task, datetime_to_re):

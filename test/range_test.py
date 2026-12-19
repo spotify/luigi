@@ -17,6 +17,8 @@
 
 import datetime
 import fnmatch
+import os
+import tempfile
 
 import mock
 from helpers import LuigiTestCase, unittest
@@ -1522,6 +1524,83 @@ class RangeByMinutesTest(unittest.TestCase):
         self.assertFalse(task.complete())
         expected = ["TaskMinutesC(dm=2014-03-20T2315)", "TaskMinutesC(dm=2014-03-20T2320)"]
         self.assertEqual([str(t) for t in task.requires()], expected)
+
+
+class LocalFilesystemInferenceTest(unittest.TestCase):
+    """
+    The filesystem listing fallback with real ``LocalTarget`` outputs, where
+    the inferred glob has to be expanded instead of being taken literally.
+    """
+
+    def setUp(self):
+        self.tmpdir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmpdir.cleanup)
+        self.root = self.tmpdir.name
+
+    def _touch(self, path):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        open(path, "w").close()
+
+    def test_daily_missing_file_found(self):
+        root = self.root
+
+        class LocalDailyTask(luigi.Task):
+            d = luigi.DateParameter()
+
+            def output(self):
+                return luigi.LocalTarget(os.path.join(root, self.d.strftime("%Y/%m/%d"), "data.tsv"))
+
+        start = datetime.date(2015, 1, 1)
+        for i in range(60):
+            if i != 40:
+                self._touch(LocalDailyTask(d=start + datetime.timedelta(days=i)).output().path)
+
+        task = RangeDaily(
+            now=datetime_to_epoch(datetime.datetime(2015, 3, 2)), of=LocalDailyTask, start=start, stop=start + datetime.timedelta(days=60), task_limit=3
+        )
+        self.assertEqual([str(t) for t in task.requires()], ["LocalDailyTask(d=2015-02-10)"])
+
+    def test_daily_missing_directory_output_found(self):
+        root = self.root
+
+        class LocalDailyDirectoryTask(luigi.Task):
+            d = luigi.DateParameter()
+
+            def output(self):
+                return luigi.LocalTarget(os.path.join(root, self.d.strftime("%Y-%m-%d")))
+
+        start = datetime.date(2015, 1, 1)
+        for i in range(10):
+            if i != 4:
+                self._touch(os.path.join(LocalDailyDirectoryTask(d=start + datetime.timedelta(days=i)).output().path, "_SUCCESS"))
+
+        task = RangeDaily(
+            now=datetime_to_epoch(datetime.datetime(2015, 1, 11)),
+            of=LocalDailyDirectoryTask,
+            start=start,
+            stop=start + datetime.timedelta(days=10),
+            task_limit=3,
+        )
+        self.assertEqual([str(t) for t in task.requires()], ["LocalDailyDirectoryTask(d=2015-01-05)"])
+
+    def test_hourly_missing_files_found(self):
+        root = self.root
+
+        class LocalHourlyTask(luigi.Task):
+            dh = luigi.DateHourParameter()
+
+            def output(self):
+                return luigi.LocalTarget(os.path.join(root, self.dh.strftime("%Y/%m/%d/%H"), "data.tsv"))
+
+        start = datetime.datetime(2015, 1, 1)
+        for i in range(72):
+            if i not in (30, 50):
+                self._touch(LocalHourlyTask(dh=start + datetime.timedelta(hours=i)).output().path)
+
+        task = RangeHourly(
+            now=datetime_to_epoch(datetime.datetime(2015, 1, 4)), of=LocalHourlyTask, start=start, stop=start + datetime.timedelta(hours=72), task_limit=3
+        )
+        self.assertEqual([str(t) for t in task.requires()], ["LocalHourlyTask(dh=2015-01-02T06)", "LocalHourlyTask(dh=2015-01-03T02)"])
 
 
 class RangeInstantiationTest(LuigiTestCase):
