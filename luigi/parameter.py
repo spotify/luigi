@@ -1632,11 +1632,17 @@ class NumericalParameter(Parameter[NumericalType]):
         self.description += "permitted values: " + self._permitted_range
 
     def parse(self, x):
-        value = self._var_type(x)
-        if self._left_op(self._min_value, value) and self._right_op(value, self._max_value):
-            return value
-        else:
+        return self.normalize(self._var_type(x))
+
+    def normalize(self, x):
+        try:
+            in_range = self._left_op(self._min_value, x) and self._right_op(x, self._max_value)
+        except TypeError:
+            # Preserve incomparable values for the optional parameter type warning.
+            return x
+        if not in_range:
             raise ValueError("{s} is not in the set of {permitted_range}".format(s=x, permitted_range=self._permitted_range))
+        return x
 
 
 class OptionalNumericalParameter(OptionalParameterMixin[NumericalType], NumericalParameter[NumericalType]):  # type: ignore[misc]
