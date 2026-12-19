@@ -48,6 +48,19 @@ class YearTask(luigi.Task):
 
 
 class DateParameterTest(unittest.TestCase):
+    def test_next_in_enumeration_at_calendar_limit(self):
+        for parameter in (
+            luigi.DateParameter(),
+            luigi.MonthParameter(),
+            luigi.YearParameter(),
+            luigi.DateHourParameter(),
+            luigi.DateMinuteParameter(),
+            luigi.DateSecondParameter(),
+        ):
+            with self.subTest(parameter=type(parameter).__name__):
+                last = parameter.normalize(datetime.datetime.max)
+                self.assertIsNone(parameter.next_in_enumeration(last))
+
     def test_parse(self):
         d = luigi.DateParameter().parse("2015-04-03")
         self.assertEqual(d, datetime.date(2015, 4, 3))
