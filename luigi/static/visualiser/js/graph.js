@@ -70,23 +70,36 @@ Graph = (function() {
     }
     /* Compute the depth of each node for layout purposes */
     function computeDepth(nodes, nodeIndex) {
-        var selfDependencies = false
         function descend(n, depth) {
             if (n.depth === undefined || depth > n.depth) {
                 n.depth = depth;
                 $.each(n.deps, function(i, dep) {
                     if (nodeIndex[dep]) {
-                        var child_node = nodes[nodeIndex[dep]]
-                        descend(child_node, depth + 1);
-                        if (!selfDependencies && n.name == child_node.name) {
-                            selfDependencies = true;
-                        }
+                        descend(nodes[nodeIndex[dep]], depth + 1);
                     }
                 });
             }
         }
         descend(nodes[0], 0);
-        return selfDependencies
+    }
+
+    /* Whether any task depends, directly or through other tasks, on a task with the same name */
+    function hasSelfDependencies(nodes, nodeIndex) {
+        var depNames = {};  // taskId -> names of all tasks it depends on
+        function collect(n) {
+            if (depNames[n.taskId] === undefined) {
+                var names = depNames[n.taskId] = {};
+                $.each(n.deps, function(i, dep) {
+                    if (nodeIndex[dep]) {
+                        var child_node = nodes[nodeIndex[dep]]
+                        names[child_node.name] = true;
+                        $.extend(names, collect(child_node));
+                    }
+                });
+            }
+            return depNames[n.taskId];
+        }
+        return nodes.some(function(n) { return collect(n)[n.name] === true; });
     }
 
     /* Group tasks, so all tasks with the same name appear at the same depth. */
@@ -129,7 +142,8 @@ Graph = (function() {
     /* Compute the depth of each node for layout purposes, returns the number
        of nodes at each depth level (for layout purposes) */
     function computeRows(nodes, nodeIndex) {
-        var selfDependencies = computeDepth(nodes, nodeIndex)
+        computeDepth(nodes, nodeIndex)
+        var selfDependencies = hasSelfDependencies(nodes, nodeIndex)
 
         if (!selfDependencies) {
             var classDepths = groupTasks(nodes)
