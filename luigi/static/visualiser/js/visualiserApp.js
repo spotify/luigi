@@ -672,21 +672,6 @@ function visualiserApp(luigi) {
         }
     }
 
-    function getDurations(tasks, listId){
-        var durations = {};
-        for (var i = 0; i < listId.length; i++) {
-            for (var j = 0; j < tasks.length; j++) {
-                if (listId[i] === tasks[j].taskId) {
-                    // The duration of the task from when it started running to when it finished.
-                    var finishTime = new Date(tasks[j].last_updated*1000);
-                    var startTime = new Date(tasks[j].time_running*1000);
-                    durations[listId[i]] = new Date(finishTime - startTime);
-                }
-            }
-        }
-        return durations;
-    }
-
     function getParam(tasks, id){
         for (var i = 0; i < tasks.length; i++) {
             if (tasks[i].taskId === id) {
@@ -759,18 +744,8 @@ function visualiserApp(luigi) {
                         // Destination node may not be in tasks if this is an inverted graph
                         if (taskIdMap[task.inputQueue[i]] !== undefined) {
                             if (task.status === "DONE") {
-                                var durations = getDurations(tasks, task.inputQueue);
-                                var duration = durations[task.inputQueue[i]];
-                                var oneDayInMilliseconds = 24 * 60 * 60 * 1000;
-                                var durationLabel;
-                                if (duration.getTime() < oneDayInMilliseconds) {
-                                    // Label task duration in stripped ISO format (hh:mm:ss.f)
-                                    durationLabel = duration.toISOString().substr(11, 12);
-                                } else {
-                                    durationLabel = "> 24h";
-                                }
                                 g.setEdge(task.inputQueue[i], task.taskId, {
-                                    label: durationLabel,
+                                    label: durationLabel(taskIdMap[task.inputQueue[i]]),
                                     width: 40
                                 });
                             } else {
