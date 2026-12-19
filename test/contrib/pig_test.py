@@ -91,6 +91,44 @@ class SimplePigTest(unittest.TestCase):
         finally:
             subprocess.Popen = p
 
+    @patch("subprocess.Popen")
+    def test_run__logs_job_details_url(self, mock):
+        p = subprocess.Popen
+        subprocess.Popen = _get_fake_Popen(
+            [],
+            1,
+            fake_stderr=b"ERROR 1066: Unable to open iterator. More information at: http://host/job_1\n",
+        )
+        try:
+            with self.assertLogs("luigi-interface", level="INFO") as logs:
+                with self.assertRaises(PigJobError):
+                    SimpleTestJob().run()
+        finally:
+            subprocess.Popen = p
+        self.assertIn("INFO:luigi-interface:http://host/job_1", logs.output)
+
+    @patch("subprocess.Popen")
+    def test_run__logs_progress_and_job_url_once(self, mock):
+        p = subprocess.Popen
+        subprocess.Popen = _get_fake_Popen(
+            [],
+            0,
+            fake_stderr=(
+                b"2024-01-01 12:00:00,000 [main] INFO  MapReduceLauncher - 50% complete\n"
+                b"2024-01-01 12:00:01,000 [main] INFO  MapReduceLauncher - More information at: http://Host/job_X\n"
+                b"plain line\n"
+            ),
+        )
+        try:
+            with self.assertLogs("luigi-interface", level="INFO") as logs:
+                SimpleTestJob().run()
+        finally:
+            subprocess.Popen = p
+        self.assertIn("INFO:luigi-interface:50% complete", logs.output)
+        self.assertEqual(logs.output.count("INFO:luigi-interface:http://Host/job_X"), 1)
+        self.assertFalse(any("information at" in o for o in logs.output))
+        self.assertFalse(any("plain line" in o for o in logs.output))
+
 
 @pytest.mark.apache
 class ComplexPigTest(unittest.TestCase):
@@ -196,7 +234,7 @@ class ComplexPigTest(unittest.TestCase):
                 subprocess.Popen = p
 
 
-def _get_fake_Popen(arglist_result, return_code, *args, **kwargs):
+def _get_fake_Popen(arglist_result, return_code, *args, fake_stdout=b"stdout", fake_stderr=b"stderr", **kwargs):
     def Popen_fake(arglist, shell=None, stdout=None, stderr=None, env=None, close_fds=True):
         arglist_result.append(arglist)
 
@@ -228,8 +266,8 @@ def _get_fake_Popen(arglist_result, return_code, *args, **kwargs):
         p.stderr = tempfile.TemporaryFile()
         p.stdout = tempfile.TemporaryFile()
 
-        p.stdout.write(b"stdout")
-        p.stderr.write(b"stderr")
+        p.stdout.write(fake_stdout)
+        p.stderr.write(fake_stderr)
 
         # Reset temp files so the output can be read.
         p.stdout.seek(0)
