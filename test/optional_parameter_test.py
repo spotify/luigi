@@ -96,6 +96,16 @@ class OptionalParameterTest(LuigiTestCase):
         self.actual_test(luigi.OptionalNumericalParameter, None, 10, "int", "bad data", var_type=int, min_value=0, max_value=100)
         self.actual_test(luigi.OptionalNumericalParameter, 1, 10, "int", "bad data", var_type=int, min_value=0, max_value=100)
 
+    def test_optional_numerical_parameter_task_without_value(self):
+        class MyTask(luigi.Task):
+            _visible_in_registry = False
+            x = luigi.OptionalNumericalParameter(var_type=int, min_value=0, max_value=100)
+            y = luigi.OptionalNumericalParameter(default=1, var_type=int, min_value=0, max_value=100)
+
+        task = MyTask()
+        self.assertIsNone(task.x)
+        self.assertEqual(task.y, 1)
+
     @with_config({"TestConfig": {"param": "expected value", "empty_param": ""}})
     def test_optional_choice_parameter(self):
         choices = ["default value", "expected value"]
@@ -112,6 +122,16 @@ class OptionalParameterTest(LuigiTestCase):
         choices = [0, 1, 2]
         self.actual_test(luigi.OptionalChoiceParameter, None, 1, "int", "bad data", var_type=int, choices=choices)
         self.actual_test(luigi.OptionalChoiceParameter, "default value", 1, "int", "bad data", var_type=int, choices=choices)
+
+    def test_optional_choice_parameter_task_without_value(self):
+        class MyTask(luigi.Task):
+            _visible_in_registry = False
+            x = luigi.OptionalChoiceParameter(choices=["a", "b"])
+            y = luigi.OptionalChoiceParameter(default="a", choices=["a", "b"])
+
+        task = MyTask()
+        self.assertIsNone(task.x)
+        self.assertEqual(task.y, "a")
 
     def test_warning(self):
         class TestOptionalFloatParameterSingleType(luigi.parameter.OptionalParameter, luigi.FloatParameter):
