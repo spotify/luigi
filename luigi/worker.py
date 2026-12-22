@@ -802,16 +802,17 @@ class Worker:
         msg = "Cannot find task(s) sent by scheduler: {}".format(",".join(task_ids))
         logger.exception(msg)
         subject = "Luigi: {}".format(msg)
-        error_message = notifications.wrap_traceback(exception)
+        formatted_traceback = "".join(traceback.format_exception(exception))
         for task_id in task_ids:
             self._add_task(
                 worker=self._id,
                 task_id=task_id,
                 status=FAILED,
                 runnable=False,
-                expl=error_message,
+                expl=json.dumps(formatted_traceback),
+                owners=[],
             )
-        notifications.send_error_email(subject, error_message)
+        notifications.send_error_email(subject, notifications.wrap_traceback(formatted_traceback))
 
     def add(self, task, multiprocess=False, processes=0):
         """
