@@ -954,18 +954,22 @@ class TimeDeltaParameter(Parameter[datetime.timedelta]):
     Class that maps to timedelta using strings in any of the following forms:
 
      * A bare number is interpreted as duration in seconds.
-     * ``n {w[eek[s]]|d[ay[s]]|h[our[s]]|m[inute[s]|s[second[s]]}`` (e.g. "1 week 2 days" or "1 h")
+     * ``n {w[eek[s]]|d[ay[s]]|h[our[s]]|m[inute[s]]|s[econd[s]]}`` (e.g. "1 week 2 days" or "1 h")
+        Note: ``wk[s]``, ``hr[s]``, ``min[s]`` and ``sec[s]`` are accepted too
         Note: multiple arguments must be supplied in longest to shortest unit order
      * ISO 8601 duration ``PnDTnHnMnS`` (each field optional, years and months not supported)
      * ISO 8601 duration ``PnW``
 
     See https://en.wikipedia.org/wiki/ISO_8601#Durations
+
+    A value with any text left over (e.g. "100ms" or "1 month") is rejected.
     """
 
     def _apply_regex(self, regex, input):
         import re
 
-        re_match = re.match(regex, input)
+        # The whole input has to match, otherwise "100ms" would be read as "100m" with the "s" dropped
+        re_match = re.fullmatch(regex, input)
         if re_match and any(re_match.groups()):
             kwargs = {}
             has_val = False
@@ -989,10 +993,16 @@ class TimeDeltaParameter(Parameter[datetime.timedelta]):
         return self._apply_regex(regex, input)
 
     def _parseSimple(self, input):
-        keys = ["weeks", "days", "hours", "minutes", "seconds"]
-        # Give the digits a regex group name from the keys, then look for text with the first letter of the key,
-        # optionally followed by the rest of the word, with final char (the "s") optional
-        regex = "".join([r"((?P<%s>\d+) ?%s(%s)?(%s)? ?)?" % (k, k[0], k[1:-1], k[-1]) for k in keys])
+        # Each unit can be written as its first letter, a common abbreviation or the full word.
+        # All but the first letter can end with an "s".
+        units = {
+            "weeks": "w|(wk|week)s?",
+            "days": "d|days?",
+            "hours": "h|(hr|hour)s?",
+            "minutes": "m|(min|minute)s?",
+            "seconds": "s|(sec|second)s?",
+        }
+        regex = "".join([r"((?P<%s>\d+) ?(%s)\s*)?" % (key, unit) for key, unit in units.items()])
         return self._apply_regex(regex, input)
 
     def parse(self, x):
