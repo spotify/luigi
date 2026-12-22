@@ -930,6 +930,25 @@ class TestParamWithDefaultFromConfig(LuigiTestCase):
         self.assertRaises(ValueError, f)  # ISO 8601 durations with months are not supported
         exc.assert_called_once_with("Invalid time delta - could not parse P6M")
 
+    def testTimeDeltaAbbreviations(self):
+        p = luigi.TimeDeltaParameter()
+        for value, expected in [
+            ("2 wks", timedelta(weeks=2)),
+            ("2 hrs", timedelta(hours=2)),
+            ("5 min", timedelta(minutes=5)),
+            ("5mins", timedelta(minutes=5)),
+            ("10 secs", timedelta(seconds=10)),
+            ("1 hr 30 min 10 sec", timedelta(hours=1, minutes=30, seconds=10)),
+        ]:
+            with self.subTest(value=value):
+                self.assertEqual(expected, p.parse(value))
+
+    def testTimeDeltaRejectsTextLeftOver(self):
+        p = luigi.TimeDeltaParameter()
+        for value in ["100ms", "1 month", "1h30", "1 day 2 weeks", "1 week, 2 days", "2 hours ago", "PT1H30", "P1DT2H foo"]:
+            with self.subTest(value=value):
+                self.assertRaises(ParameterException, p.parse, value)
+
     @with_config({"foo": {"bar": "12.34"}})
     def testTimeDeltaFloat(self):
         p = luigi.TimeDeltaParameter(config_path=dict(section="foo", name="bar"))
