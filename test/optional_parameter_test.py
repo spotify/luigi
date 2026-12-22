@@ -1,4 +1,5 @@
 import datetime
+import shlex
 import warnings
 
 import mock
@@ -165,3 +166,21 @@ class OptionalParameterTest(LuigiTestCase):
         assert issubclass(record[1].category, luigi.parameter.OptionalParameterTypeWarning)
         assert str(record[0].message) == ('TestOptionalFloatParameterSingleType "param_single" with value "0" is not of type "float" or None.')
         assert str(record[1].message) == ('TestOptionalFloatParameterMultiTypes "param_multi" with value "1" is not of any type in ["int", "float"] or None.')
+
+    def test_empty_string_on_the_command_line_means_none(self):
+        class EmptyOptionalTask(luigi.Task):
+            value = luigi.OptionalParameter(default="abc")
+            number = luigi.OptionalIntParameter(default=3)
+
+        for args in (
+            ["--value", "", "--number", ""],
+            ["--EmptyOptionalTask-value", "", "--EmptyOptionalTask-number", ""],
+        ):
+            with luigi.cmdline_parser.CmdlineParser.global_instance(["EmptyOptionalTask"] + args) as cp:
+                task = cp.get_task_obj()
+            self.assertIsNone(task.value)
+            self.assertIsNone(task.number)
+
+        rerun_args = shlex.split(" ".join(EmptyOptionalTask(value=None, number=None)._get_rerun_args()))
+        with luigi.cmdline_parser.CmdlineParser.global_instance(["EmptyOptionalTask"] + rerun_args) as cp:
+            self.assertEqual(cp.get_task_obj(), EmptyOptionalTask(value=None, number=None))
