@@ -15,7 +15,7 @@
 # limitations under the License.
 #
 """
-Support for Elasticsearch (1.0.0 or newer).
+Support for Elasticsearch (Python client >=1.0.0, <8).
 
 Provides an :class:`ElasticsearchTarget` and a :class:`CopyToIndex` template task.
 
@@ -92,16 +92,23 @@ import luigi
 
 logger = logging.getLogger("luigi-interface")
 
+_import_error: ImportError | None = None
 try:
     import elasticsearch
 
     if elasticsearch.__version__ < (1, 0, 0):
-        logger.warning("This module works with elasticsearch 1.0.0 or newer only.")
+        logger.warning("This module requires elasticsearch>=1.0.0,<8.")
     from elasticsearch.connection import Urllib3HttpConnection
     from elasticsearch.helpers import bulk
 
-except ImportError:
-    logger.warning("Loading esindex module without elasticsearch installed. Will crash at runtime if esindex functionality is used.")
+except ImportError as exc:
+    _import_error = exc
+
+
+def _create_client(**kwargs):
+    if _import_error is not None:
+        raise ImportError("luigi.contrib.esindex requires elasticsearch>=1.0.0,<8") from _import_error
+    return elasticsearch.Elasticsearch(connection_class=Urllib3HttpConnection, **kwargs)
 
 
 class ElasticsearchTarget(luigi.Target):
@@ -142,8 +149,7 @@ class ElasticsearchTarget(luigi.Target):
         self.timeout = timeout
         self.extra_elasticsearch_args = extra_elasticsearch_args
 
-        self.es = elasticsearch.Elasticsearch(
-            connection_class=Urllib3HttpConnection,
+        self.es = _create_client(
             host=self.host,
             port=self.port,
             http_auth=self.http_auth,
@@ -373,8 +379,7 @@ class CopyToIndex(luigi.Task):
             yield doc
 
     def _init_connection(self):
-        return elasticsearch.Elasticsearch(
-            connection_class=Urllib3HttpConnection,
+        return _create_client(
             host=self.host,
             port=self.port,
             http_auth=self.http_auth,
