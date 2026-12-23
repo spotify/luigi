@@ -473,6 +473,10 @@ class OptionalParameterMixin(Generic[_OptT]):
         else:
             return None
 
+    def _parse_or_no_value(self, x):
+        # an empty string on the command line is a value: it means None
+        return self.parse(x) if x == "" else super()._parse_or_no_value(x)
+
     def normalize(self, x):
         """
         Normalize the given value if it is not None.

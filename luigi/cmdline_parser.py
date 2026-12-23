@@ -120,11 +120,13 @@ class CmdlineParser:
         Get the local task arguments as a dictionary. The return value is in
         the form ``dict(my_param='my_value', ...)``
         """
+        from luigi.parameter import _no_value
+
         res = {}
         for param_name, param_obj in self._get_task_cls().get_params():
-            attr = getattr(self.known_args, param_name)
-            if attr:
-                res.update(((param_name, param_obj.parse(attr)),))
+            value = param_obj._parse_or_no_value(getattr(self.known_args, param_name))
+            if value is not _no_value:
+                res[param_name] = value
 
         return res
 
