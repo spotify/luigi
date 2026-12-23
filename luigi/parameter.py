@@ -1526,8 +1526,14 @@ class TupleParameter(ListParameter[ListT]):
         # Therefore, if json.loads(x) returns a ValueError, try ast.literal_eval(x).
         # ast.literal_eval(t_str) == t
         try:
+            loaded = json.loads(x, object_pairs_hook=FrozenOrderedDict)
+            # A bare JSON string such as '"abcd"' is valid JSON, so json.loads
+            # returns a str that would otherwise be iterated into ('a','b','c','d').
+            # Reject it here as the ast.literal_eval branch below already does.
+            if isinstance(loaded, str):
+                raise ValueError("Parsed result cannot be a string")
             # loop required to parse tuple of tuples
-            return tuple(self._convert_iterable_to_tuple(x) for x in json.loads(x, object_pairs_hook=FrozenOrderedDict))
+            return tuple(self._convert_iterable_to_tuple(x) for x in loaded)
         except (ValueError, TypeError):
             result = literal_eval(x)
             # t_str = '("abcd")'
