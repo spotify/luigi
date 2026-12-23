@@ -619,6 +619,14 @@ class TestParametersHashability(LuigiTestCase):
         param = luigi.TupleParameter()
         self.assertRaises(ValueError, lambda: param.parse('(("abcd"))'))
 
+    def test_tuple_invalid_json_string(self):
+        # A bare JSON string is valid JSON, so json.loads accepts it and the
+        # characters get iterated into a tuple instead of being rejected. This
+        # mirrors test_tuple_invalid_string, which already covers the
+        # ast.literal_eval branch.
+        param = luigi.TupleParameter()
+        self.assertRaises(ValueError, lambda: param.parse('"abcd"'))
+
     def test_parse_invalid_format(self):
         param = luigi.TupleParameter()
         self.assertRaises(SyntaxError, lambda: param.parse("((1,2),(3,4"))
