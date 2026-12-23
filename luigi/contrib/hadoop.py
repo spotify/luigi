@@ -955,9 +955,12 @@ class JobTask(BaseHadoopJobTask):
         with self.no_unpicklable_properties():
             file_name = os.path.join(directory, "job-instance.pickle")
             if self.__module__ == "__main__":
-                d = pickle.dumps(self)
+                # Protocol 0 writes the class reference as "(c__main__", which the
+                # replacement below relies on. The default protocol (>= 4) encodes it
+                # differently, so the module name would be left as __main__.
+                d = pickle.dumps(self, protocol=0)
                 module_name = os.path.basename(sys.argv[0]).rsplit(".", 1)[0]
-                d = d.replace(b"(c__main__", "(c" + module_name)
+                d = d.replace(b"(c__main__", b"(c" + module_name.encode("utf-8"))
                 open(file_name, "wb").write(d)
 
             else:
