@@ -17,6 +17,7 @@
 
 import email.parser
 import functools
+import json
 import logging
 import os
 import shutil
@@ -27,6 +28,7 @@ import time
 
 import mock
 import psutil
+import server_test
 from helpers import LuigiTestCase, skipOnTravisAndGithubActions, temporary_unloaded_module, unittest, with_config
 
 import luigi.notifications
@@ -1775,6 +1777,37 @@ class UnimportedTask(luigi.Task):
         self.assertFalse(self.assistant.run())
         self.assertEqual(list(self.sch.task_list("FAILED", "").keys()), [task.task_id])
         self.assertTrue(self.sch.fetch_error(task.task_id)["error"])
+
+    def _fail_unknown_task(self, scheduler):
+        scheduler.add_task(worker="other", task_id="Unknown_1", family="Unknown", params={})
+        self.assertFalse(Worker(scheduler=scheduler, worker_id="Z", assistant=True).run())
+        self.assertEqual(list(scheduler.task_list("FAILED", "")), ["Unknown_1"])
+        self.assertIn("No task Unknown", json.loads(scheduler.fetch_error("Unknown_1")["error"]))
+
+    @email_patch
+    def test_unknown_task_sends_traceback_email(self, emails):
+        self._fail_unknown_task(self.sch)
+        self.assertEqual(len(emails), 1)
+        self.assertIn("Cannot find task(s) sent by scheduler", emails[0])
+
+    @with_config({"batch_email": {"email_interval": "0"}})
+    @email_patch
+    def test_unknown_task_with_batch_emails(self, emails):
+        scheduler = Scheduler(batch_emails=True)
+        self._fail_unknown_task(scheduler)
+        scheduler.prune()
+        self.assertTrue(any("1 failure" in email for email in emails))
+
+
+class RemoteAssistantTest(server_test.ServerTestBase):
+    def test_unknown_task(self):
+        scheduler = RemoteScheduler(self.get_url(""))
+        scheduler.add_task(worker="other", task_id="Unknown_1", family="Unknown", params={})
+
+        self.assertFalse(Worker(scheduler=scheduler, worker_id="Y", assistant=True).run())
+
+        self.assertEqual(list(scheduler.task_list("FAILED", "")), ["Unknown_1"])
+        self.assertIn("No task Unknown", json.loads(scheduler.fetch_error("Unknown_1")["error"]))
 
 
 class ForkBombTask(luigi.Task):
