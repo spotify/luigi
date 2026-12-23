@@ -17,7 +17,9 @@
 
 import json
 import os
+import subprocess
 import sys
+import tempfile
 import types
 import unittest
 from io import StringIO
@@ -496,3 +498,24 @@ class JobRunnerTest(unittest.TestCase):
         ]
         subprocess = self._run_and_track_with_interrupt(err_lines)
         subprocess.call.assert_called_once_with(["yarn", "application", "-kill", application_id])
+
+
+class JobTaskDumpTest(unittest.TestCase):
+    def test_dump_job_defined_in_main(self):
+        # See https://github.com/spotify/luigi/issues/3284
+        job_script = "from luigi.contrib.hadoop import JobTask\n\n\nclass MainJob(JobTask):\n    pass\n\n\nMainJob().dump('.')\n"
+        load_script = (
+            "import pickle\n"
+            "import myjob  # the runner has the job script's directory on sys.path\n"
+            "job = pickle.load(open('job-instance.pickle', 'rb'))\n"
+            "print(type(job).__name__, job.__module__)\n"
+        )
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            with open(os.path.join(tmp_dir, "myjob.py"), "w") as f:
+                f.write(job_script)
+            subprocess.check_output([sys.executable, "myjob.py"], cwd=tmp_dir, stderr=subprocess.DEVNULL)
+            with open(os.path.join(tmp_dir, "job-instance.pickle"), "rb") as f:
+                self.assertNotIn(b"__main__", f.read())
+            # Load it the way mrrunner does, from a process whose __main__ is not the job script.
+            out = subprocess.check_output([sys.executable, "-c", load_script], cwd=tmp_dir, stderr=subprocess.DEVNULL)
+            self.assertEqual(out.decode().strip(), "MainJob myjob")
