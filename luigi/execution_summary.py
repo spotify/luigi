@@ -144,16 +144,37 @@ def _populate_unknown_statuses(set_tasks):
 def _depth_first_search(set_tasks, current_task, visited):
     """
     This dfs checks why tasks are still pending.
+
+    It keeps its own stack, as dependency chains can exceed the recursion limit.
     """
-    visited.add(current_task)
+    stack = []
+
+    def enter(task):
+        visited.add(task)
+        requires = task._requires() if task in set_tasks["still_pending_not_ext"] else []
+        stack.append((task, requires, iter(requires)))
+
+    enter(current_task)
+    while stack:
+        task, requires, remaining = stack[-1]
+        dependency = next((dep for dep in remaining if dep not in visited), None)
+        if dependency is None:  # all dependencies are done
+            stack.pop()
+            _set_upstream_statuses(set_tasks, task, requires)
+        else:
+            enter(dependency)
+
+
+def _set_upstream_statuses(set_tasks, current_task, requires):
+    """
+    Derive the statuses of a task from those of its dependencies.
+    """
     if current_task in set_tasks["still_pending_not_ext"]:
         upstream_failure = False
         upstream_missing_dependency = False
         upstream_run_by_other_worker = False
         upstream_scheduling_error = False
-        for task in current_task._requires():
-            if task not in visited:
-                _depth_first_search(set_tasks, task, visited)
+        for task in requires:
             if task in set_tasks["ever_failed"] or task in set_tasks["upstream_failure"]:
                 set_tasks["upstream_failure"].add(current_task)
                 upstream_failure = True

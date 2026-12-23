@@ -1138,3 +1138,27 @@ class ExecutionSummaryTest(LuigiTestCase):
         self.assertIn("Luigi Execution Summary", s)
         self.assertNotIn("ever failed", s)
         self.assertIn("\n\nThis progress looks :) because there were failed tasks but they all succeeded in a retry", s)
+
+    def test_dependency_chain_longer_than_the_recursion_limit(self):
+        class External(luigi.ExternalTask):
+            def complete(self):
+                return False
+
+        class Step(luigi.Task):
+            n = luigi.IntParameter()
+
+            def requires(self):
+                return Step(self.n - 1) if self.n else External()
+
+        statuses = ("ever_failed", "scheduling_error", "run_by_other_worker", "not_run")
+        statuses += ("upstream_failure", "upstream_missing_dependency", "upstream_run_by_other_worker", "upstream_scheduling_error")
+        set_tasks = {status: set() for status in statuses}
+        set_tasks["still_pending_ext"] = {External()}
+        # a dict keeps the top of the chain first, so the search has to descend the whole chain
+        chain = [Step(n) for n in reversed(range(1500))]
+        set_tasks["still_pending_not_ext"] = dict.fromkeys(chain)
+
+        luigi.execution_summary._populate_unknown_statuses(set_tasks)
+
+        self.assertEqual(set(chain), set_tasks["upstream_missing_dependency"])
+        self.assertFalse(set_tasks["not_run"])
