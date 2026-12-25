@@ -69,8 +69,10 @@ class S3Client(FileSystem):
     """
 
     _s3 = None
+    _s3_expiration = None  # when the credentials of the assumed role expire
     DEFAULT_PART_SIZE = 8388608
     DEFAULT_THREADS = 100
+    ASSUMED_ROLE_REFRESH_MARGIN = datetime.timedelta(minutes=15)
 
     def __init__(self, aws_access_key_id=None, aws_secret_access_key=None, aws_session_token=None, **kwargs):
         options = self._get_s3_config()
@@ -91,7 +93,7 @@ class S3Client(FileSystem):
 
         options = dict(self._options)
 
-        if self._s3:
+        if self._s3 and not self._assumed_role_expires_soon():
             return self._s3
 
         aws_access_key_id = options.get("aws_access_key_id")
@@ -104,12 +106,14 @@ class S3Client(FileSystem):
         # In case the aws_session_token is provided use it
         aws_session_token = options.get("aws_session_token")
 
+        expiration = None
         if role_arn and role_session_name:
             sts_client = boto3.client("sts")
             assumed_role = sts_client.assume_role(RoleArn=role_arn, RoleSessionName=role_session_name)
             aws_secret_access_key = assumed_role["Credentials"].get("SecretAccessKey")
             aws_access_key_id = assumed_role["Credentials"].get("AccessKeyId")
             aws_session_token = assumed_role["Credentials"].get("SessionToken")
+            expiration = assumed_role["Credentials"].get("Expiration")
             logger.debug("using aws credentials via assumed role {} as defined in luigi config".format(role_session_name))
 
         for key in ["aws_access_key_id", "aws_secret_access_key", "aws_role_session_name", "aws_role_arn", "aws_session_token"]:
@@ -134,11 +138,21 @@ class S3Client(FileSystem):
                 raise DeprecatedBotoClientException("Now using boto3. Check that you're passing the correct arguments")
             raise
 
+        self._s3_expiration = expiration
         return self._s3
 
     @s3.setter
     def s3(self, value):
         self._s3 = value
+        self._s3_expiration = None
+
+    def _assumed_role_expires_soon(self):
+        """
+        The credentials of an assumed role are only valid for an hour by default, which is shorter than many tasks.
+        """
+        if self._s3_expiration is None:
+            return False
+        return datetime.datetime.now(datetime.timezone.utc) >= self._s3_expiration - self.ASSUMED_ROLE_REFRESH_MARGIN
 
     def exists(self, path):
         """

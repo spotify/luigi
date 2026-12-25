@@ -15,6 +15,7 @@
 # the License.
 #
 
+import datetime
 import os
 import sys
 import tempfile
@@ -26,7 +27,7 @@ if sys.version_info[:2] <= (3, 11):
 import pytest
 from botocore.exceptions import ClientError
 from helpers import skipOnTravisAndGithubActions, unittest, with_config
-from mock import patch
+from mock import MagicMock, patch
 from moto import mock_s3, mock_sts
 from target_test import FileSystemTargetTestMixin
 
@@ -185,6 +186,43 @@ class TestS3Client(unittest.TestCase):
     def test_init_with_config_and_roles(self, sts_mock, s3_mock):
         S3Client().s3
         sts_mock.client.assume_role.called_with(RoleArn="role", RoleSessionName="name")
+
+    def _assumed_role(self, access_key, minutes):
+        expiration = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(minutes=minutes)
+        return {"Credentials": {"AccessKeyId": access_key, "SecretAccessKey": "secret", "SessionToken": "token", "Expiration": expiration}}
+
+    @patch("boto3.resource")
+    @patch("boto3.client")
+    def test_assumed_role_is_refreshed_before_it_expires(self, client_mock, resource_mock):
+        resource_mock.side_effect = lambda *args, **kwargs: MagicMock(name=kwargs["aws_access_key_id"])
+        client_mock.return_value.assume_role.side_effect = [self._assumed_role("first", 10), self._assumed_role("second", 60)]
+        s3_client = S3Client(aws_role_arn="role", aws_role_session_name="name")
+
+        first = s3_client.s3
+        second = s3_client.s3
+        self.assertIsNot(first, second)
+        self.assertEqual(["first", "second"], [kwargs["aws_access_key_id"] for _, kwargs in resource_mock.call_args_list])
+
+        # still valid for an hour, so it is used again
+        self.assertIs(second, s3_client.s3)
+        self.assertEqual(2, client_mock.return_value.assume_role.call_count)
+
+    def test_long_task_can_write_after_assumed_role_expired(self):
+        create_bucket()
+        s3_client = S3Client(aws_role_arn="arn:aws:iam::123456789012:role/my-role", aws_role_session_name="name")
+        s3_client.put_string("before", "s3://mybucket/before")
+        expired = s3_client.s3
+
+        s3_client._s3_expiration -= datetime.timedelta(hours=2)
+        s3_client.put_string("after", "s3://mybucket/after")
+        self.assertIsNot(expired, s3_client.s3)
+        self.assertTrue(s3_client.exists("s3://mybucket/after"))
+
+    @patch("boto3.resource")
+    def test_client_without_role_is_not_refreshed(self, mock):
+        s3_client = S3Client(AWS_ACCESS_KEY, AWS_SECRET_KEY, AWS_SESSION_TOKEN)
+        self.assertIs(s3_client.s3, s3_client.s3)
+        self.assertEqual(1, mock.call_count)
 
     @patch("boto3.client")
     def test_init_with_host_deprecated(self, mock):
