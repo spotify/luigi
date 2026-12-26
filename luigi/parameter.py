@@ -1455,6 +1455,9 @@ class ListParameter(Parameter[ListT]):
         :param str x: the value to parse.
         :return: the parsed value.
         """
+        # TOML based config convert params to python types itself.
+        if not isinstance(x, str):
+            return list(x)
         i = json.loads(x, object_pairs_hook=FrozenOrderedDict)
         if i is None:
             return None
@@ -1513,6 +1516,10 @@ class TupleParameter(ListParameter[ListT]):
         :param str x: the value to parse.
         :return: the parsed value.
         """
+        # TOML based config convert params to python types itself.
+        if not isinstance(x, str):
+            return tuple(self._convert_iterable_to_tuple(v) for v in x)
+
         # Since the result of json.dumps(tuple) differs from a tuple string, we must handle either case.
         # A tuple string may come from a config file or from cli execution.
 
