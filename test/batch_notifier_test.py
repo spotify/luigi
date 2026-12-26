@@ -141,6 +141,23 @@ class BatchNotifierTest(unittest.TestCase):
             "- Task(a=6) (4 failures)\n- OtherTask(a=6) (3 failures)\n- Task(a=5) (2 failures)\n- OtherTask(a=5) (1 failure)",
         )
 
+    def test_include_none_explanation(self):
+        bn = BatchNotifier(error_messages=1)
+        bn.add_failure("Task()", "Task", {}, None, [])
+        bn.send_email()
+        self.check_email_send("Luigi: 1 failure in the last 60 minutes", "- Task() (1 failure)\n\n      None")
+
+    def test_group_dict_explanation_with_matching_text(self):
+        bn = BatchNotifier(error_messages=2, group_by_error_messages=True)
+        for _ in range(2):
+            bn.add_failure("Task(a=1)", "Task", {"a": 1}, {"reason": "offline"}, [])
+        bn.add_failure("Task(a=2)", "Task", {"a": 2}, "{'reason': 'offline'}", [])
+        bn.send_email()
+        self.check_email_send(
+            "Luigi: 3 failures in the last 60 minutes",
+            "- Task(a=1) (2 failures)\n  Task(a=2) (1 failure)\n\n      {'reason': 'offline'}",
+        )
+
     def test_include_one_expl_includes_latest(self):
         bn = BatchNotifier(batch_mode="family", error_messages=1)
         bn.add_failure("Task(a=1)", "Task", {"a": 1}, "error 1", [])
