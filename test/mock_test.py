@@ -15,6 +15,9 @@
 # limitations under the License.
 #
 
+import io
+from unittest import mock
+
 from helpers import unittest
 
 from luigi.format import Nop
@@ -71,6 +74,18 @@ class MockFileTest(unittest.TestCase):
 
         with t.open("r") as b:
             self.assertEqual(b.read(), "bar")
+
+    def test_mirror_on_stderr(self):
+        t = MockTarget("foo", mirror_on_stderr=True, format=Nop)
+        with mock.patch("sys.stderr", new_callable=io.StringIO) as stderr:
+            with t.open("w") as b:
+                b.write(b"line1\n")
+                b.write(b"")
+                b.write(b"li")
+                b.write(b"ne2\n")
+        self.assertEqual(stderr.getvalue(), "foo: line1\nfoo: line2\n")
+        with t.open("r") as b:
+            self.assertEqual(b.read(), b"line1\nline2\n")
 
 
 class MockFileSystemTest(unittest.TestCase):
