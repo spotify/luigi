@@ -14,8 +14,12 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 #
+import os
+
+import mock
 from helpers import LuigiTestCase
 
+import luigi
 from luigi.configuration import LuigiTomlParser, add_config_path, get_config
 
 
@@ -68,6 +72,20 @@ class TomlConfigParserTest(LuigiTestCase):
         self.assertTrue(config.has_option("hdfs", "client"))
         self.assertFalse(config.has_option("hdfs", "nope"))
         self.assertFalse(config.has_option("nope", "client"))
+
+    def test_list_and_tuple_parameters(self):
+        # TOML values are already python lists, not JSON strings
+        class TomlListTask(luigi.Task):
+            grades = luigi.ListParameter()
+            pairs = luigi.TupleParameter()
+
+        config = get_config("toml")
+        config.set("TomlListTask", "grades", [1, 2, 3])
+        config.set("TomlListTask", "pairs", [[1, 2], [3, 4]])
+        with mock.patch.dict(os.environ, {"LUIGI_CONFIG_PARSER": "toml"}):
+            task = TomlListTask()
+        self.assertEqual(task.grades, (1, 2, 3))
+        self.assertEqual(task.pairs, ((1, 2), (3, 4)))
 
 
 class HelpersTest(LuigiTestCase):
