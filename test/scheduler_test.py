@@ -375,7 +375,10 @@ class StableDoneCooldownSecsTest(unittest.TestCase):
             server_process.start()
             # first run is started
             process.start()
-            time.sleep(FailingOnDoubleRunTask.time_to_run_secs + FailingOnDoubleRunTask.time_to_check_secs)
+            # The second run must look for the output before the first run creates it, but
+            # must not be scheduled until the first run is done. That leaves a window of
+            # time_to_check_secs, so start in the middle of it.
+            time.sleep(FailingOnDoubleRunTask.time_to_run_secs + FailingOnDoubleRunTask.time_to_check_secs / 2)
             # second run of the same task is started
             second_run_result = self.run_task()
             return second_run_result
