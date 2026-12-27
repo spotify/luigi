@@ -33,6 +33,9 @@ class RunAnywayTarget(luigi.Target):
     """
     A target used to make a task run every time it is called.
 
+    Concurrent runs can clean up the same expired state directories.
+    A directory that disappears during cleanup is skipped.
+
     Usage:
 
     Pass `self` as the first argument in your task's `output`:
@@ -76,9 +79,13 @@ class RunAnywayTarget(luigi.Target):
             limit = time.time() - self.temp_time
             for fn in os.listdir(self.temp_dir):
                 path = os.path.join(self.temp_dir, fn)
-                if os.path.isdir(path) and os.stat(path).st_mtime < limit:
-                    shutil.rmtree(path)
-                    logger.debug("Deleted temporary directory %s", path)
+                try:
+                    if os.path.isdir(path) and os.stat(path).st_mtime < limit:
+                        shutil.rmtree(path)
+                        logger.debug("Deleted temporary directory %s", path)
+                except FileNotFoundError:
+                    # Another process may have already removed this directory.
+                    continue
 
     def __str__(self):
         return self.task_id
