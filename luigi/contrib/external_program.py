@@ -124,7 +124,7 @@ class ExternalProgramTask(luigi.Task):
 
     def _clean_output_file(self, file_object):
         file_object.seek(0)
-        return "".join(map(lambda s: s.decode("utf-8"), file_object.readlines()))
+        return "".join(map(lambda s: s.decode("utf-8", errors="replace"), file_object.readlines()))
 
     def build_tracking_url(self, logs_output):
         """
@@ -190,7 +190,7 @@ class ExternalProgramTask(luigi.Task):
             for new_line in iter(pipe_to_read.readline, b""):
                 if file_to_write is not None:
                     file_to_write.write(new_line)
-                match = re.search(pattern, new_line.decode("utf-8"))
+                match = re.search(pattern, new_line.decode("utf-8", errors="replace"))
                 if match:
                     self.set_tracking_url(self.build_tracking_url(match.group(1)))
             if file_to_write is not None:

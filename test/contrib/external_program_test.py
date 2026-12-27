@@ -81,10 +81,11 @@ class TestEchoTask(ExternalProgramTask):
 @patch("luigi.contrib.external_program.subprocess.Popen")
 def test_tracking_url_stops_at_eof(popen, process, capture_output):
     task = TestEchoTask(capture_output=capture_output, stream_for_searching_tracking_url="stdout", tracking_url_pattern=r"Hello, (.*)!")
+    noise = b"\xff\n"
     line = b"Hello, world!"
-    popen.return_value.stdout.readline.side_effect = [line, b"", AssertionError("read past EOF")]
+    popen.return_value.stdout.readline.side_effect = [noise, line, b"", AssertionError("read past EOF")]
     process.return_value.is_alive.return_value = False
-    output = mock.Mock()
+    output = mock.Mock(wraps=BytesIO())
     kwargs = {"stdout": output} if capture_output else {}
 
     with patch.object(task, "set_tracking_url") as set_tracking_url:
@@ -94,7 +95,8 @@ def test_tracking_url_stops_at_eof(popen, process, capture_output):
 
     set_tracking_url.assert_called_once_with("world")
     if capture_output:
-        assert output.method_calls == [call.write(line), call.flush()]
+        assert output.method_calls == [call.write(noise), call.write(line), call.flush()]
+        assert task._clean_output_file(output) == "\ufffd\nHello, world!"
 
 
 @pytest.mark.contrib
