@@ -17,6 +17,7 @@
 
 import os
 import subprocess
+import sys
 
 import mock
 from helpers import unittest
@@ -70,6 +71,12 @@ class WriteToFile(luigi.Task):
         f = self.output().open("w")
         print("foo", file=f)
         f.close()
+
+
+class WriteFooToFile(WriteToFile):
+    def run(self):
+        with self.output().open("w") as f:
+            f.write(FooBaseClass().x)
 
 
 class FooBaseClass(luigi.Task):
@@ -231,6 +238,14 @@ class InvokeOverCmdlineTest(unittest.TestCase):
         args = ["python", "-m", "luigi", "--module", "cmdline_test", "WriteToFile", "--filename", t.path, "--local-scheduler", "--no-lock"]
         self._run_cmdline(args)
         self.assertTrue(t.exists())
+
+    @unittest.skipUnless(sys.platform == "linux", "task processes are only forked on Linux")
+    def test_global_parameter_with_multiple_workers(self):
+        t = luigi.LocalTarget(is_tmp=True)
+        args = ["./bin/luigi", "--module", "cmdline_test", "WriteFooToFile", "--filename", t.path, "--FooBaseClass-x", "hello"]
+        self._run_cmdline(args + ["--workers", "2", "--local-scheduler", "--no-lock"])
+        with t.open() as f:
+            self.assertEqual("hello", f.read())
 
     def test_direct_python_help(self):
         returncode, stdout, stderr = self._run_cmdline(["python", "test/cmdline_test.py", "--help-all"])

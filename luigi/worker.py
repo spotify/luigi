@@ -629,6 +629,11 @@ class Worker:
             except AttributeError:
                 pass
 
+        # Task processes use the command line arguments and the config of this process, so they have to be forked from it.
+        # Python 3.14 changed the default start method on Linux from "fork" to "forkserver".
+        if sys.platform == "linux" and multiprocessing.get_start_method(allow_none=True) is None:
+            multiprocessing.set_start_method("fork")
+
         # Keep info about what tasks are running (could be in other processes)
         self._task_result_queue = multiprocessing.Queue()
         self._running_tasks = {}
