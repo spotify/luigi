@@ -168,6 +168,24 @@ def _value(parameter):
 
 
 class ParameterTest(LuigiTestCase):
+    def test_abbreviated_parameter_by_default(self):
+        class AbbrevTask(luigi.Task):
+            partial_variable = luigi.Parameter()
+
+        in_parse(["AbbrevTask", "--part", "value"], lambda task: self.assertEqual(task.partial_variable, "value"))
+
+    @with_config({"core": {"allow_abbrev": "false"}})
+    def test_disallow_abbreviated_parameters(self):
+        class AbbrevTask(luigi.Task):
+            partial_variable = luigi.Parameter()
+
+        for flag in ("--part", "--AbbrevTask-part"):
+            with self.subTest(flag=flag):
+                with self.assertRaises(SystemExit) as error:
+                    luigi.cmdline_parser.CmdlineParser(["AbbrevTask", flag, "value"])
+                self.assertEqual(error.exception.code, 2)
+        in_parse(["AbbrevTask", "--partial-variable", "value"], lambda task: self.assertEqual(task.partial_variable, "value"))
+
     def test_default_param(self):
         self.assertEqual(WithDefault().x, "xyz")
 

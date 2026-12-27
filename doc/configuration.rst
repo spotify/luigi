@@ -127,6 +127,12 @@ section and the parameters available within it.
 These parameters control core Luigi behavior, such as error e-mails and
 interactions between the worker and scheduler.
 
+allow_abbrev
+  By default, the command line accepts unambiguous prefixes of long options.
+  Set this to false to require full option names. For example, a task with
+  a ``partial_variable`` parameter will then accept ``--partial-variable``
+  and reject ``--part``. This also applies to global options.
+
 autoload_range
   .. versionadded:: 2.8.11
 
