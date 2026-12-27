@@ -137,11 +137,12 @@ class MockTarget(target.FileSystemTarget):
 
             def write(self, data):
                 if mock_target._mirror_on_stderr and data:
-                    if self._write_line:
-                        sys.stderr.write(fn + ": ")
                     text = data.decode("utf8") if isinstance(data, bytes) else data
-                    sys.stderr.write(text)
-                    self._write_line = text.endswith("\n")
+                    for line in text.splitlines(keepends=True):
+                        if self._write_line:
+                            sys.stderr.write(fn + ": ")
+                        sys.stderr.write(line)
+                        self._write_line = line.endswith("\n")
                 super(Buffer, self).write(data)
 
             def close(self):

@@ -83,9 +83,10 @@ class MockFileTest(unittest.TestCase):
                 b.write(b"")
                 b.write(b"li")
                 b.write(b"ne2\n")
-        self.assertEqual(stderr.getvalue(), "foo: line1\nfoo: line2\n")
+                b.write(b"line3\nline4\n")
+        self.assertEqual(stderr.getvalue(), "foo: line1\nfoo: line2\nfoo: line3\nfoo: line4\n")
         with t.open("r") as b:
-            self.assertEqual(b.read(), b"line1\nline2\n")
+            self.assertEqual(b.read(), b"line1\nline2\nline3\nline4\n")
 
 
 class MockFileSystemTest(unittest.TestCase):
