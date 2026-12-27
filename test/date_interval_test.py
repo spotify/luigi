@@ -16,6 +16,7 @@
 #
 
 import datetime
+from unittest.mock import patch
 
 from helpers import LuigiTestCase, in_parse
 
@@ -30,6 +31,28 @@ class DateIntervalTest(LuigiTestCase):
         self.assertEqual(di.next().dates(), [datetime.date(2012, 1, 2)])
         self.assertEqual(di.prev().dates(), [datetime.date(2011, 12, 31)])
         self.assertEqual(str(di), "2012-01-01")
+
+    def test_membership_does_not_expand_the_interval(self):
+        interval = DI().parse("2000-01-01-2100-01-01")
+        with patch.object(interval, "dates", side_effect=AssertionError("expanded interval")):
+            self.assertIn(datetime.date(2000, 1, 1), interval)
+            self.assertIn(datetime.date(2099, 12, 31), interval)
+            self.assertNotIn(datetime.date(1999, 12, 31), interval)
+            self.assertNotIn(datetime.date(2100, 1, 1), interval)
+
+    def test_membership_respects_custom_dates(self):
+        class Weekdays(luigi.date_interval.Week):
+            def dates(self):
+                return super().dates()[:5]
+
+        week = Weekdays(2024, 1)
+        self.assertIn(datetime.date(2024, 1, 5), week)
+        self.assertNotIn(datetime.date(2024, 1, 6), week)
+
+    def test_membership_requires_a_date(self):
+        interval = DI().parse("2012")
+        self.assertNotIn(datetime.datetime(2012, 1, 1), interval)
+        self.assertNotIn("2012-01-01", interval)
 
     def test_month(self):
         di = DI().parse("2012-01")

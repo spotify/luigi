@@ -105,6 +105,9 @@ class DateInterval:
         raise NotImplementedError
 
     def __contains__(self, date):
+        standard_dates = type(date) is datetime.date and type(self.date_a) is datetime.date and type(self.date_b) is datetime.date
+        if standard_dates and type(self).dates is DateInterval.dates:
+            return self.date_a <= date < self.date_b
         return date in self.dates()
 
     def __iter__(self):
