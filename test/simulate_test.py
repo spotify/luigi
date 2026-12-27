@@ -18,6 +18,7 @@
 import os
 import tempfile
 from multiprocessing import Process
+from unittest.mock import patch
 
 from helpers import unittest
 
@@ -93,6 +94,19 @@ def reset():
 
 
 class RunAnywayTargetTest(unittest.TestCase):
+    def test_concurrent_cleanup(self):
+        with tempfile.TemporaryDirectory() as root, patch.object(RunAnywayTarget, "temp_dir", root):
+            stale = os.path.join(root, "123")
+            os.mkdir(stale)
+            os.utime(stale, (1, 1))
+
+            with patch("shutil.rmtree", side_effect=FileNotFoundError) as remove:
+                TaskA().output()
+                remove.assert_called_once_with(stale)
+
+            with patch("shutil.rmtree", side_effect=PermissionError), self.assertRaises(PermissionError):
+                TaskA().output()
+
     @is_writable()
     def test_output(self):
         reset()
