@@ -539,6 +539,9 @@ class _DateParameterBase(Parameter[datetime.date]):
         """
         Parses a date string formatted like ``YYYY-MM-DD``.
         """
+        # TOML based config convert params to python types itself.
+        if isinstance(s, datetime.date):
+            return s
         return datetime.datetime.strptime(s, self.date_format).date()
 
     def serialize(self, dt):

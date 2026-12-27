@@ -14,6 +14,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 #
+import datetime
 import os
 
 import mock
@@ -86,6 +87,16 @@ class TomlConfigParserTest(LuigiTestCase):
             task = TomlListTask()
         self.assertEqual(task.grades, (1, 2, 3))
         self.assertEqual(task.pairs, ((1, 2), (3, 4)))
+
+    def test_date_parameter(self):
+        # An unquoted TOML date is already a python date
+        class TomlDateTask(luigi.Task):
+            day = luigi.DateParameter()
+
+        get_config("toml").set("TomlDateTask", "day", datetime.date(2024, 1, 2))
+        with mock.patch.dict(os.environ, {"LUIGI_CONFIG_PARSER": "toml"}):
+            task = TomlDateTask()
+        self.assertEqual(task.day, datetime.date(2024, 1, 2))
 
 
 class HelpersTest(LuigiTestCase):
