@@ -304,6 +304,36 @@ class TaskFlattenOutputTest(unittest.TestCase):
 
         self.assertListEqual(luigi.task.flatten_output(TestWrapperTask()), expected)
 
+    def test_shared_wrapper_is_expanded_once(self):
+        target = luigi.LocalTarget("file.txt")
+        expanded = []
+
+        class Leaf(luigi.ExternalTask):
+            def output(self):
+                return target
+
+        class Shared(luigi.WrapperTask):
+            def requires(self):
+                expanded.append(self)
+                return Leaf()
+
+        class Root(luigi.WrapperTask):
+            def requires(self):
+                return [Shared(), Shared()]
+
+        self.assertEqual(luigi.task.flatten_output(Root()), [target])
+        self.assertEqual(expanded, [Shared()])
+
+    def test_one_shot_output(self):
+        target = luigi.LocalTarget("file.txt")
+        outputs = iter([target])
+
+        class Leaf(luigi.ExternalTask):
+            def output(self):
+                return outputs
+
+        self.assertEqual(luigi.task.flatten_output(Leaf()), [target])
+
     def test_wrapper_tasks_diamond(self):
         expected = [luigi.LocalTarget("file.txt")]
 
