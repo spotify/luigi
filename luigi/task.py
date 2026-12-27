@@ -31,7 +31,7 @@ import re
 import shlex
 import traceback
 import warnings
-from collections import OrderedDict, deque
+from collections import deque
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any, Dict, Optional, TypeAlias, TypeVar
 
@@ -1058,17 +1058,22 @@ def flatten_output(task):
     Lists all output targets by recursively walking output-less (wrapper) tasks.
     """
 
-    output_tasks = OrderedDict()  # OrderedDict used as ordered set
+    seen = set()
+    outputs = []
     tasks_to_process = deque([task])
     while tasks_to_process:
         current_task = tasks_to_process.popleft()
-        if flatten(current_task.output()):
-            if current_task not in output_tasks:
-                output_tasks[current_task] = None
+        if current_task in seen:
+            continue
+        seen.add(current_task)
+
+        targets = flatten(current_task.output())
+        if targets:
+            outputs.extend(targets)
         else:
             tasks_to_process.extend(flatten(current_task.requires()))
 
-    return flatten(task.output() for task in output_tasks)
+    return outputs
 
 
 def _task_wraps(task_class):
