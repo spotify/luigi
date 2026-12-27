@@ -23,6 +23,7 @@ import argparse
 import sys
 from contextlib import contextmanager
 
+from luigi.configuration import get_config
 from luigi.task_register import Register
 
 
@@ -80,7 +81,7 @@ class CmdlineParser:
 
     @staticmethod
     def _build_parser(root_task=None, help_all=False):
-        parser = argparse.ArgumentParser(add_help=False)
+        parser = argparse.ArgumentParser(add_help=False, allow_abbrev=get_config().getboolean("core", "allow_abbrev", True))
 
         # Unfortunately, we have to set it as optional to argparse, so we can
         # parse out stuff like `--module` before we call for `--help`.
