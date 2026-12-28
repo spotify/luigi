@@ -1355,6 +1355,13 @@ class ListParameter(Parameter[ListT]):
 
         $ luigi --module my_tasks MyTask --grades '[100,70]'
 
+    For a list of strings, keep the brackets even for a single item.
+    In a POSIX shell, single quotes preserve the double quotes required by JSON:
+
+    .. code-block:: console
+
+        $ luigi --module my_tasks SendReports --recipients '["alice"]'
+
     It is possible to provide a JSON schema that should be validated by the given value:
 
     .. code-block:: python
@@ -1455,7 +1462,11 @@ class ListParameter(Parameter[ListT]):
         :param str x: the value to parse.
         :return: the parsed value.
         """
-        i = json.loads(x, object_pairs_hook=FrozenOrderedDict)
+        try:
+            i = json.loads(x, object_pairs_hook=FrozenOrderedDict)
+        except json.JSONDecodeError as exc:
+            message = f'{exc.msg}. ListParameter expects a JSON array such as ["value"]'
+            raise json.JSONDecodeError(message, exc.doc, exc.pos) from exc
         if i is None:
             return None
         return list(i)
