@@ -203,6 +203,17 @@ class RangeBase(luigi.WrapperTask):
         kwargs[self._param_name] = param
         return kwargs
 
+    def _bulk_complete(self, parameters):
+        task_cls = functools.partial(self.of, **self.of_params)
+
+        def named_task(*args, **kwargs):
+            if len(args) == 1 and not kwargs:
+                return self._instantiate_task_cls(args[0])
+            return task_cls(*args, **kwargs)
+
+        factory = task_cls if self.param_name is None else named_task
+        return self.of.bulk_complete.__func__(factory, parameters)
+
     def requires(self):
         # cache because we anticipate a fair amount of computation
         if hasattr(self, "_cached_requires"):
@@ -725,8 +736,7 @@ class RangeDaily(RangeDailyBase):
 
     def missing_datetimes(self, finite_datetimes):
         try:
-            cls_with_params = functools.partial(self.of, **self.of_params)
-            complete_parameters = self.of.bulk_complete.__func__(cls_with_params, map(self.datetime_to_parameter, finite_datetimes))
+            complete_parameters = self._bulk_complete(map(self.datetime_to_parameter, finite_datetimes))
             return set(finite_datetimes) - set(map(self.parameter_to_datetime, complete_parameters))
         except NotImplementedError:
             return infer_bulk_complete_from_fs(
@@ -753,8 +763,7 @@ class RangeHourly(RangeHourlyBase):
     def missing_datetimes(self, finite_datetimes):
         try:
             # TODO: Why is there a list() here but not for the RangeDaily??
-            cls_with_params = functools.partial(self.of, **self.of_params)
-            complete_parameters = self.of.bulk_complete.__func__(cls_with_params, list(map(self.datetime_to_parameter, finite_datetimes)))
+            complete_parameters = self._bulk_complete(list(map(self.datetime_to_parameter, finite_datetimes)))
             return set(finite_datetimes) - set(map(self.parameter_to_datetime, complete_parameters))
         except NotImplementedError:
             return infer_bulk_complete_from_fs(
@@ -780,8 +789,7 @@ class RangeByMinutes(RangeByMinutesBase):
 
     def missing_datetimes(self, finite_datetimes):
         try:
-            cls_with_params = functools.partial(self.of, **self.of_params)
-            complete_parameters = self.of.bulk_complete.__func__(cls_with_params, map(self.datetime_to_parameter, finite_datetimes))
+            complete_parameters = self._bulk_complete(map(self.datetime_to_parameter, finite_datetimes))
             return set(finite_datetimes) - set(map(self.parameter_to_datetime, complete_parameters))
         except NotImplementedError:
             return infer_bulk_complete_from_fs(

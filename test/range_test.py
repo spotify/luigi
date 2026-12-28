@@ -23,6 +23,7 @@ from helpers import LuigiTestCase, unittest
 
 import luigi
 from luigi.mock import MockFileSystem, MockTarget
+from luigi.task import MixinNaiveBulkComplete
 from luigi.tools.range import (
     RangeByMinutes,
     RangeByMinutesBase,
@@ -1581,6 +1582,53 @@ class RangeInstantiationTest(LuigiTestCase):
         )
         expected_task = MyTask("woo", datetime.date(2015, 12, 1))
         self.assertEqual(expected_task, list(range_task._requires())[0])
+
+    def test_param_name_with_bulk_complete(self):
+        start = datetime.datetime(2015, 12, 1)
+        for range_cls, parameter, step in (
+            (RangeDaily, luigi.DateParameter, datetime.timedelta(days=1)),
+            (RangeHourly, luigi.DateHourParameter, datetime.timedelta(hours=1)),
+            (RangeByMinutes, luigi.DateMinuteParameter, datetime.timedelta(minutes=1)),
+        ):
+            with self.subTest(range_cls=range_cls):
+                first = start.date() if range_cls is RangeDaily else start
+                missing = first + step
+
+                class Partition(MixinNaiveBulkComplete, luigi.Task):
+                    region = luigi.Parameter()
+                    when = parameter(positional=False)
+
+                    def complete(self):
+                        return self.region == "west" and self.when != missing
+
+                task = range_cls(
+                    of=Partition,
+                    of_params={"region": "west"},
+                    param_name="when",
+                    start=first,
+                    stop=first + 3 * step,
+                    now=datetime_to_epoch(start + 3 * step),
+                )
+                self.assertEqual(task.requires(), [Partition(region="west", when=missing)])
+
+    def test_bulk_complete_can_pass_named_parameter_by_keyword(self):
+        class Partition(luigi.Task):
+            region = luigi.Parameter()
+            day = luigi.DateParameter(positional=False)
+
+            @classmethod
+            def bulk_complete(cls, dates):
+                return [d for d in dates if cls(day=d).region == "west"]
+
+        task = RangeDaily(
+            of=Partition,
+            of_params={"region": "west"},
+            param_name="day",
+            start=datetime.date(2015, 12, 1),
+            stop=datetime.date(2015, 12, 2),
+            now=datetime_to_epoch(datetime.datetime(2015, 12, 2)),
+        )
+        self.assertEqual(task.requires(), [])
 
     def test_param_name_with_inferred_fs(self):
         class MyTask(luigi.Task):
