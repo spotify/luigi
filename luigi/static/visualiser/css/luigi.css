@@ -181,6 +181,23 @@ span.status-icon {
   min-height: 80px;
 }
 
+#taskTable_wrapper {
+  overflow-x: auto;
+}
+
+#taskTable .param-name,
+#taskTable .param-value {
+  word-break: break-all;
+}
+
+@supports (overflow-wrap: anywhere) {
+  #taskTable .param-name,
+  #taskTable .param-value {
+    word-break: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
 #taskTable_filter {
   margin-top: 9px;
 }
