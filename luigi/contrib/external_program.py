@@ -243,6 +243,10 @@ class ExternalProgramRunError(RuntimeError):
         self.out = stdout
         self.err = stderr
 
+    def __reduce__(self):
+        # BaseException would unpack the command in self.args as constructor arguments.
+        return type(self), (self.message, self.args), self.__dict__
+
     def __str__(self):
         info = self.message
         info += "\nCOMMAND: {}".format(" ".join(self.args))
