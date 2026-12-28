@@ -129,6 +129,22 @@ def_test('result_count_test', function () {
     }
 });
 
+def_test('long_task_parameter_test', function () {
+    var table = $('#taskTable')[0];
+    var value = $('#taskTable .param-value').first();
+    if (!value.length) {
+        return 'Expected a task parameter';
+    }
+
+    var original = value.text();
+    var width = table.offsetWidth;
+    value.text(new Array(601).join('x'));
+    var expanded = table.offsetWidth;
+    value.text(original);
+
+    return expanded <= width || 'Long parameter widened task table from ' + width + ' to ' + expanded;
+});
+
 def_test('filtered_result_count_test1', function () {
     var ret;
     var target = $('ul.sidebar-menu li a').first();
