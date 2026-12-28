@@ -101,6 +101,22 @@ GetWorkResponse = collections.namedtuple(
 )
 
 
+def _get_mock_data(create=False):
+    # A pool worker is daemonic and cannot start MockFileSystem's manager.
+    # Avoid importing the test filesystem in applications that don't use it.
+    mock = sys.modules.get("luigi.mock")
+    if mock is None:
+        return None
+    return mock.MockTarget.fs.get_all_data() if create else mock.MockFileSystem._data
+
+
+def _init_mock_data(data):
+    if data is not None:
+        from luigi.mock import MockFileSystem
+
+        MockFileSystem._data = data
+
+
 class TaskProcess(multiprocessing.Process):
     """Wrap all task execution in this class.
 
@@ -136,6 +152,7 @@ class TaskProcess(multiprocessing.Process):
         self.worker_timeout = task.worker_timeout if task.worker_timeout is not None else worker_timeout
         self.timeout_time = time.time() + self.worker_timeout if self.worker_timeout else None
         self.use_multiprocessing = use_multiprocessing or self.timeout_time is not None
+        self._mock_data = _get_mock_data(create=True) if self.use_multiprocessing else None
         self.check_unfulfilled_deps = check_unfulfilled_deps
         self.check_complete_on_run = check_complete_on_run
         self.task_completion_cache = task_completion_cache
@@ -175,6 +192,7 @@ class TaskProcess(multiprocessing.Process):
         logger.info("[pid %s] Worker %s running   %s", os.getpid(), self.worker_id, self.task)
 
         if self.use_multiprocessing:
+            _init_mock_data(self._mock_data)
             # Need to have different random seeds if running in separate processes
             processID = os.getpid()
             currentTime = time.time()
@@ -466,11 +484,12 @@ def _check_complete_by_id(task, out_queue, completion_cache=None):
         out_queue.put((task.task_id, TracebackWrapper(traceback.format_exc())))
 
 
-def _check_complete_pickled(task_id, pickled_task, out_queue, completion_cache, pids):
+def _check_complete_pickled(task_id, pickled_task, out_queue, completion_cache, pids, mock_data):
     # Lets Worker.add find out that the process died while checking the task, since multiprocessing.Pool
     # never finishes the job in that case.
     pids[task_id] = os.getpid()
     try:
+        _init_mock_data(mock_data)
         task = pickle.loads(pickled_task)
     except Exception:
         out_queue.put((task_id, _unsendable_task_traceback(task_id)))
@@ -881,7 +900,7 @@ class Worker:
         except Exception:
             queue.put((task.task_id, _unsendable_task_traceback(task.task_id)))
             return
-        pool.apply_async(_check_complete_pickled, [task.task_id, pickled_task, queue, self._task_completion_cache, pids])
+        pool.apply_async(_check_complete_pickled, [task.task_id, pickled_task, queue, self._task_completion_cache, pids, _get_mock_data()])
 
     def _get_check_complete_result(self, queue, checking, pids, lost):
         while True:
