@@ -17,6 +17,7 @@
 
 import datetime
 import enum
+import json
 from datetime import timedelta
 
 import mock
@@ -568,6 +569,13 @@ class TestParametersHashability(LuigiTestCase):
                 self.comp = True
 
         self.assertTrue(self.run_locally(["DynamicTaskCallsDefaultNoneParameter"]))
+
+    def test_list_invalid_json(self):
+        param = luigi.ListParameter()
+        with self.assertRaisesRegex(json.JSONDecodeError, "JSON array") as error:
+            param.parse("bar")
+        self.assertEqual(error.exception.pos, 0)
+        self.assertEqual(param.parse('["bar"]'), ["bar"])
 
     def test_list_dict(self):
         class Foo(luigi.Task):
