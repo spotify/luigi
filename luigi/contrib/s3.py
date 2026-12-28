@@ -406,7 +406,7 @@ class S3Client(FileSystem):
 
         path = self._add_path_delimiter(path)
 
-        if not parents and not self.isdir(os.path.dirname(path)):
+        if not parents and not self.isdir(os.path.dirname(path.removesuffix("/"))):
             raise MissingParentDirectory()
 
         return self.put_string("", path)
