@@ -109,7 +109,9 @@ class MockTarget(target.FileSystemTarget):
     def exists(
         self,
     ):
-        return self.path in self.fs.get_all_data()
+        # A parallel scheduling process cannot start a manager. An uninitialized
+        # filesystem is empty, so a read need not create one.
+        return MockFileSystem._data is not None and self.path in self.fs.get_all_data()
 
     def move(self, path, raise_if_exists=False):
         """

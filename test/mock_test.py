@@ -15,13 +15,52 @@
 # limitations under the License.
 #
 
+from unittest.mock import patch
+
 from helpers import unittest
 
+import luigi
 from luigi.format import Nop
 from luigi.mock import MockFileSystem, MockTarget
 
 
+class MockChain(luigi.Task):
+    depth = luigi.IntParameter()
+
+    def output(self):
+        return MockTarget("chain-%d" % self.depth)
+
+    def run(self):
+        value = "leaf"
+        if self.depth:
+            dependency = yield MockChain(self.depth - 1)
+            with dependency.open("r") as source:
+                value = source.read() + "-parent"
+        with self.output().open("w") as target:
+            target.write(value)
+
+
 class MockFileTest(unittest.TestCase):
+    @patch.object(MockFileSystem, "_data", None)
+    def test_parallel_scheduling_sees_existing_output(self):
+        task = MockChain(0)
+        with task.output().open("w") as output:
+            output.write("existing")
+        with luigi.worker.Worker() as worker:
+            self.assertTrue(worker.add(task, multiprocess=True, processes=1))
+            self.assertTrue(worker.run())
+        with task.output().open("r") as output:
+            self.assertEqual(output.read(), "existing")
+
+    @patch.object(MockFileSystem, "_data", None)
+    def test_parallel_scheduling_with_dynamic_dependencies(self):
+        task = MockChain(1)
+        with luigi.worker.Worker(worker_processes=2, wait_interval=0.1) as worker:
+            self.assertTrue(worker.add(task, multiprocess=True, processes=2))
+            self.assertTrue(worker.run())
+        with task.output().open("r") as output:
+            self.assertEqual(output.read(), "leaf-parent")
+
     def test_1(self):
         t = MockTarget("test")
         p = t.open("w")
