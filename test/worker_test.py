@@ -19,6 +19,7 @@ import email.parser
 import functools
 import logging
 import os
+import queue as Queue
 import shutil
 import signal
 import tempfile
@@ -1634,6 +1635,24 @@ class MultipleWorkersTest(LuigiTestCase):
 
             self.assertTrue(is_running())
         self.assertFalse(is_running())
+
+    @mock.patch("luigi.worker.time")
+    def test_tasks_timed_out_together_are_reported_once(self, mock_time):
+        with Worker(worker_processes=2, wait_interval=0.01, timeout=5) as w:
+            mock_time.time.return_value = 0
+            tasks = [HangTheWorkerTask(worker_timeout=1), HangTheWorkerTask(worker_timeout=2)]
+            for task in tasks:
+                w.add(task)
+                w._run_task(task.task_id)
+
+            mock_time.time.return_value = 6
+            w._handle_next_task()
+            w._handle_next_task()
+            self.assertEqual(0, len(w._running_tasks))
+
+            # a result that is left on the queue would be applied to the next attempt
+            with self.assertRaises(Queue.Empty):
+                w._task_result_queue.get(timeout=0.5)
 
     @mock.patch("luigi.worker.time")
     def test_no_process_leak_from_repeatedly_running_same_task(self, worker_time):

@@ -632,6 +632,7 @@ class Worker:
         # Keep info about what tasks are running (could be in other processes)
         self._task_result_queue = multiprocessing.Queue()
         self._running_tasks = {}
+        self._purged_tasks = set()  # running tasks with a failure of their process on the result queue
         self._idle_since = None
 
         # mp-safe dictionary for caching completation checks across task processes
@@ -1155,6 +1156,9 @@ class Worker:
         :return:
         """
         for task_id, p in self._running_tasks.items():
+            if task_id in self._purged_tasks:
+                # The result is still on the queue. A second one could be applied to the next attempt of this task.
+                continue
             if not p.is_alive() and p.exitcode:
                 error_msg = "Task {} died unexpectedly with exit code {}".format(task_id, p.exitcode)
                 p.task.trigger_event(Event.PROCESS_FAILURE, p.task, error_msg)
@@ -1166,6 +1170,7 @@ class Worker:
                 continue
 
             logger.info(error_msg)
+            self._purged_tasks.add(task_id)
             self._task_result_queue.put((task_id, FAILED, error_msg, [], []))
 
     def _handle_next_task(self):
@@ -1220,6 +1225,7 @@ class Worker:
             )
 
             self._running_tasks.pop(task_id)
+            self._purged_tasks.discard(task_id)
 
             # re-add task to reschedule missing dependencies
             if missing:
