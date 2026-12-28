@@ -15,6 +15,7 @@
 # limitations under the License.
 #
 import os
+import pickle
 import shutil
 import subprocess
 import tempfile
@@ -73,6 +74,18 @@ class TestEchoTask(ExternalProgramTask):
 
     def program_args(self):
         return ["echo", self.MESSAGE]
+
+
+@pytest.mark.contrib
+@pytest.mark.parametrize("command", [["tool"], ["tool", "--flag"], ["tool", "a", "b", "c", "d", "e"]])
+def test_external_program_run_error_pickle_round_trip(command):
+    error = ExternalProgramRunError("Command failed", command, env={"MODE": "test"}, stdout="out", stderr="err")
+
+    restored = pickle.loads(pickle.dumps(error))
+
+    assert isinstance(restored, ExternalProgramRunError)
+    assert restored.args == tuple(command)
+    assert str(restored) == str(error)
 
 
 @pytest.mark.contrib
