@@ -20,7 +20,7 @@
 #
 # This will output all the tasks on the dependency path between Daily and Aggregate. In
 # effect, this is how you find all upstream tasks for Aggregate. Now you can delete its
-# output and run Aggregate again. Daily will eventually trigget Aggregate and all tasks on
+# output and run Aggregate again. Daily will eventually trigger Aggregate and all tasks on
 # the way.
 #
 # The same code here might be used as a CLI tool as well as a python module.

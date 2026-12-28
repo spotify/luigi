@@ -249,7 +249,7 @@ class CopyToTable(luigi.task.MixinNaiveBulkComplete, _MetadataColumnsMixin, luig
         """
 
         # TODO: remove this after sufficient time so most people using the
-        # clear_table attribtue will have noticed it doesn't work anymore
+        # clear_table attribute will have noticed it doesn't work anymore
         if hasattr(self, "clear_table"):
             raise Exception("The clear_table attribute has been removed. Override init_copy instead!")
 

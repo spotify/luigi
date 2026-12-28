@@ -52,7 +52,7 @@ class MongoTarget(Target):
 
 
 class MongoCellTarget(MongoTarget):
-    """Target for a ressource in a specific field from a MongoDB document"""
+    """Target for a resource in a specific field from a MongoDB document"""
 
     def __init__(self, mongo_client, index, collection, document_id, path):
         """

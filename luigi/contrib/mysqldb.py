@@ -215,7 +215,7 @@ class CopyToTable(rdbms.CopyToTable):
         for attempt in range(2):
             try:
                 cursor = connection.cursor()
-                print("caling init copy...")
+                print("calling init copy...")
                 self.init_copy(connection)
                 self.copy(cursor)
                 self.post_copy(connection)

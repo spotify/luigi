@@ -452,7 +452,7 @@ class HivePartitionTarget(luigi.Target):
         """
         @param table: Table name
         @type table: str
-        @param partition: partition specificaton in form of
+        @param partition: partition specification in form of
         dict of {"partition_column_1": "partition_value_1", "partition_column_2": "partition_value_2", ... }
         If `partition` is `None` or `{}` then target is Hive nonpartitioned table
         @param database: Database name

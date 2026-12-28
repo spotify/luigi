@@ -119,7 +119,7 @@ class RequestsFetcher(_FetcherInterface):
         self.process_id = os.getpid()
 
     def check_pid(self):
-        # if the process id change changed from when the session was created
+        # if the process id changed from when the session was created
         # a new session needs to be setup since requests isn't multiprocessing safe.
         if os.getpid() != self.process_id:
             self.session = requests.Session()

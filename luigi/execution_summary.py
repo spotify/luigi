@@ -327,7 +327,7 @@ def _get_comments(group_tasks):
     return comments
 
 
-# Oredered in the sense that they'll be printed in this order
+# Ordered in the sense that they'll be printed in this order
 _ORDERED_STATUSES = (
     "already_done",
     "completed",

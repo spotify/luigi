@@ -131,7 +131,7 @@ class Register(abc.ABCMeta):
     def _get_reg(cls):
         """Return all of the registered classes.
 
-        :return:  an ``dict`` of task_family -> class
+        :return:  a ``dict`` of task_family -> class
         """
         # We have to do this on-demand in case task names have changed later
         reg = dict()

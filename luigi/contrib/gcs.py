@@ -103,13 +103,13 @@ class GCSClient(luigi.target.FileSystem):
 
        There are several ways to use this class. By default it will use the app
        default credentials, as described at https://developers.google.com/identity/protocols/application-default-credentials .
-       Alternatively, you may pass an google-auth credentials object. e.g. to use a service account::
+       Alternatively, you may pass a google-auth credentials object. e.g. to use a service account::
 
          credentials = google.auth.jwt.Credentials.from_service_account_info(
              '012345678912-ThisIsARandomServiceAccountEmail@developer.gserviceaccount.com',
              'These are the contents of the p12 file that came with the service account',
              scope='https://www.googleapis.com/auth/devstorage.read_write')
-         client = GCSClient(oauth_credentials=credentails)
+         client = GCSClient(oauth_credentials=credentials)
 
         The chunksize parameter specifies how much data to transfer when downloading
         or uploading files.

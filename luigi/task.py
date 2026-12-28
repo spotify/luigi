@@ -81,7 +81,7 @@ def namespace(namespace=None, scope=""):
 
     This explicit setting takes priority over whatever is set in the
     ``namespace()`` method, and it's also inherited through normal python
-    inheritence.
+    inheritance.
 
     There's no equivalent way to set the ``task_family``.
 

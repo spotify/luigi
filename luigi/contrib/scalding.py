@@ -141,7 +141,7 @@ class ScaldingJobRunner(luigi.contrib.hadoop.JobRunner):
             logger.debug("Found scalding job class: %s", job_class)
             return job_class
         else:
-            raise luigi.contrib.hadoop.HadoopJobError("Coudl not find scalding job class.")
+            raise luigi.contrib.hadoop.HadoopJobError("Could not find scalding job class.")
 
     def build_job_jar(self, job):
         job_jar = job.jar()
