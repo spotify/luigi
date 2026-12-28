@@ -154,7 +154,7 @@ class KubernetesJobTask(luigi.Task):
         - **Warning**: restartPolicy=OnFailure will bypass max_retrials, and restart
           the container until success, with the risk of blocking the Luigi task.
 
-        For more informations please refer to:
+        For more information please refer to:
         http://kubernetes.io/docs/user-guide/pods/multi-container/#the-spec-schema
         """
         raise NotImplementedError("subclass must define spec_schema")

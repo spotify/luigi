@@ -1041,7 +1041,7 @@ class TaskParameter(Parameter[Type[TaskType]]):
     """
     A parameter that takes another luigi task class.
 
-    When used programatically, the parameter should be specified
+    When used programmatically, the parameter should be specified
     directly with the :py:class:`luigi.task.Task` (sub) class. Like
     ``MyMetaTask(my_task_param=my_tasks.MyTask)``. On the command line,
     you specify the :py:meth:`luigi.task.Task.get_task_family`. Like

@@ -970,7 +970,7 @@ class JobTask(BaseHadoopJobTask):
         be passed as arguments to the mapper.
 
         If the input is coded output from a previous run,
-        the arguments will be splitted in key and value.
+        the arguments will be split into key and value.
         """
         for record in self.reader(input_stream):
             for output in self.mapper(*record):

@@ -36,7 +36,7 @@ level = "INFO"
 disabled = false
 propagate = false
 
-# luigid builded on tornado
+# luigid built on tornado
 [logging.loggers.tornado]
 handlers = ["console"]
 level = "INFO"

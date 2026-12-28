@@ -921,9 +921,9 @@ class Scheduler:
         if task_is_not_running or (task_started_a_run and running_on_this_worker) or new_deps:
             # don't allow re-scheduling of task while it is running, it must either fail or succeed on the worker actually running it
             if status != task.status or status == PENDING:
-                # Update the DB only if there was a acctual change, to prevent noise.
+                # Update the DB only if there was an actual change, to prevent noise.
                 # We also check for status == PENDING b/c that's the default value
-                # (so checking for status != task.status woule lie)
+                # (so checking for status != task.status would lie)
                 self._update_task_history(task, status)
             self._state.set_status(task, PENDING if status == SUSPENDED else status, self._config)
 

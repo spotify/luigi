@@ -274,9 +274,9 @@ A very common mistake done by luigi plumbers is to write data partially to the
 final destination, that is, not atomically. The problem arises because
 completion checks in luigi are exactly as naive as running
 :meth:`luigi.target.Target.exists`. And in many cases it just means to check if
-a folder exist on disk. During the time we have partially written data, a task
+a folder exists on disk. During the time we have partially written data, a task
 depending on that output would think its input is complete. This can have
-devestating effects, as in `the thanksgiving bug
+devastating effects, as in `the thanksgiving bug
 <http://tarrasch.github.io/luigi-budapest-bi-oct-2015/#/21>`__.
 
 The concept can be illustrated by imagining that we deal with data stored on
@@ -340,7 +340,7 @@ messages:
             # this example runs some loop and listens for the
             # "terminate" message, and responds to all other messages
             for _ in some_loop():
-                # check incomming messages
+                # check incoming messages
                 if not self.scheduler_messages.empty():
                     msg = self.scheduler_messages.get()
                     if msg.content == "terminate":
@@ -365,7 +365,7 @@ you need to implement:
    :class:`~luigi.metrics.MetricsCollector` (or derived) and implementing the
    :meth:`~luigi.metrics.MetricsCollector.handle_task_statistics`
    method (default one does nothing). This method will be called for each task
-   that has been executed everytime, when
+   that has been executed every time
    :meth:`~luigi.worker.TaskStatusReporter.report_task_statistics` is called.
    For instance, following metrics collector adds monitoring tasks' execution
    time and memory usage:

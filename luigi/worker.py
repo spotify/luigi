@@ -343,7 +343,7 @@ class TaskStatusReporter:
 
 class SchedulerMessage:
     """
-    Message object that is build by the the :py:class:`Worker` when a message from the scheduler is
+    Message object that is built by the :py:class:`Worker` when a message from the scheduler is
     received and passed to the message queue of a :py:class:`Task`.
     """
 
@@ -634,7 +634,7 @@ class Worker:
         self._running_tasks = {}
         self._idle_since = None
 
-        # mp-safe dictionary for caching completation checks across task processes
+        # mp-safe dictionary for caching completion checks across task processes
         self._task_completion_cache = None
         if self._config.cache_task_completion:
             self._task_completion_cache = multiprocessing.Manager().dict()

@@ -315,7 +315,7 @@ class RemoteFileSystem(luigi.target.FileSystem):
 
     def listdir(self, path="."):
         """
-        Gets an list of the contents of path in (s)FTP
+        Gets a list of the contents of path in (s)FTP
         """
         self._connect()
 

@@ -52,7 +52,7 @@ Requires:
 Written and maintained by Jake Feala (@jfeala) for Outlier Bio (@outlierbio)
 
 .. _`docker run`: https://docs.docker.com/reference/commandline/run
-.. _jobDefinition: http://http://docs.aws.amazon.com/batch/latest/userguide/job_definitions.html
+.. _jobDefinition: http://docs.aws.amazon.com/batch/latest/userguide/job_definitions.html
 .. _`boto3-powered`: https://boto3.readthedocs.io
 .. _awscli: https://aws.amazon.com/cli
 .. _`AWS Batch User Guide`: http://docs.aws.amazon.com/AmazonECS/latest/developerguide/ECS_GetStarted.html
