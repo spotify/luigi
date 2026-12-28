@@ -1590,26 +1590,27 @@ class RangeInstantiationTest(LuigiTestCase):
             (RangeHourly, luigi.DateHourParameter, datetime.timedelta(hours=1)),
             (RangeByMinutes, luigi.DateMinuteParameter, datetime.timedelta(minutes=1)),
         ):
-            with self.subTest(range_cls=range_cls):
-                first = start.date() if range_cls is RangeDaily else start
-                missing = first + step
+            first = start.date() if range_cls is RangeDaily else start
+            missing = {"east": first + step, "west": first + 2 * step}
 
-                class Partition(MixinNaiveBulkComplete, luigi.Task):
-                    region = luigi.Parameter()
-                    when = parameter(positional=False)
+            class Partition(MixinNaiveBulkComplete, luigi.Task):
+                region = luigi.Parameter(default="east")
+                when = parameter(default=first, positional=False)
 
-                    def complete(self):
-                        return self.region == "west" and self.when != missing
+                def complete(self):
+                    return self.when != missing.get(self.region)
 
-                task = range_cls(
-                    of=Partition,
-                    of_params={"region": "west"},
-                    param_name="when",
-                    start=first,
-                    stop=first + 3 * step,
-                    now=datetime_to_epoch(start + 3 * step),
-                )
-                self.assertEqual(task.requires(), [Partition(region="west", when=missing)])
+            for region, of_params in (("east", {}), ("west", {"region": "west"})):
+                with self.subTest(range_cls=range_cls, region=region):
+                    task = range_cls(
+                        of=Partition,
+                        of_params=of_params,
+                        param_name="when",
+                        start=first,
+                        stop=first + 3 * step,
+                        now=datetime_to_epoch(start + 3 * step),
+                    )
+                    self.assertEqual(task.requires(), [Partition(region=region, when=missing[region])])
 
     def test_bulk_complete_can_pass_named_parameter_by_keyword(self):
         class Partition(luigi.Task):
