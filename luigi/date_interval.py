@@ -59,17 +59,11 @@ class DateInterval:
 
     def dates(self):
         """Returns a list of dates in this date interval."""
-        dates = []
-        d = self.date_a
-        while d < self.date_b:
-            dates.append(d)
-            d += datetime.timedelta(1)
-
-        return dates
+        return list(self)
 
     def hours(self):
         """Same as dates() but returns 24 times more info: one for each hour."""
-        for date in self.dates():
+        for date in self:
             for hour in range(24):
                 yield datetime.datetime.combine(date, datetime.time(hour))
 
@@ -105,11 +99,13 @@ class DateInterval:
         raise NotImplementedError
 
     def __contains__(self, date):
-        return date in self.dates()
+        return date in iter(self)
 
     def __iter__(self):
-        for d in self.dates():
+        d = self.date_a
+        while d < self.date_b:
             yield d
+            d += datetime.timedelta(1)
 
     def __hash__(self):
         return hash(repr(self))
