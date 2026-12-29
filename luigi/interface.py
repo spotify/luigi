@@ -67,6 +67,7 @@ class core(task.Config):
     take_lock = parameter.BoolParameter(default=False, description="Signal other processes to stop getting work if already running")
     workers = parameter.IntParameter(default=1, description="Maximum number of parallel tasks to run")
     logging_conf_file = parameter.Parameter(default="", description="Configuration file for logging")
+    logging_conf_defaults = parameter.DictParameter(default={}, description="Interpolation defaults for the logging configuration file")
     log_level = parameter.ChoiceParameter(
         default="DEBUG",
         choices=["NOTSET", "DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"],

@@ -19,9 +19,11 @@ This module contains helper classes for configuring logging for luigid and
 workers via command line arguments and options from config files.
 """
 
+import json
 import logging
 import logging.config
 import os.path
+from collections.abc import Mapping
 from configparser import NoSectionError
 
 from luigi.configuration import LuigiConfigParser, get_config
@@ -30,6 +32,18 @@ from luigi.freezing import recursively_unfreeze
 
 class BaseLogging:
     config = get_config()
+
+    @staticmethod
+    def _file_config(filename, defaults=None, **kwargs):
+        """Configure logging with optional ConfigParser interpolation defaults."""
+        if isinstance(defaults, str):
+            defaults = json.loads(defaults)
+        if defaults is not None:
+            if not isinstance(defaults, Mapping):
+                raise ValueError("logging_conf_defaults must be a mapping")
+            if defaults:
+                kwargs["defaults"] = dict(defaults)
+        logging.config.fileConfig(filename, **kwargs)
 
     @classmethod
     def _section(cls, opts):
@@ -120,7 +134,7 @@ class DaemonLogging(BaseLogging):
             # https://docs.python.org/3/whatsnew/3.3.html#pep-3151-reworking-the-os-and-io-exception-hierarchy
             raise OSError("Error: Unable to locate specified logging configuration file!")
 
-        logging.config.fileConfig(logging_conf)
+        cls._file_config(logging_conf, cls.config.get("core", "logging_conf_defaults", None))
         return True
 
     @classmethod
@@ -151,7 +165,7 @@ class InterfaceLogging(BaseLogging):
             # https://docs.python.org/3/whatsnew/3.3.html#pep-3151-reworking-the-os-and-io-exception-hierarchy
             raise OSError("Error: Unable to locate specified logging configuration file!")
 
-        logging.config.fileConfig(opts.logging_conf_file, disable_existing_loggers=False)
+        cls._file_config(opts.logging_conf_file, getattr(opts, "logging_conf_defaults", None), disable_existing_loggers=False)
         return True
 
     @classmethod

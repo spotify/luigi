@@ -168,6 +168,11 @@ log_level
 logging_conf_file
   Location of the logging configuration file.
 
+logging_conf_defaults
+  A mapping of interpolation defaults passed to Python's
+  ``logging.config.fileConfig`` when loading ``logging_conf_file``. Defaults to
+  an empty mapping. See :doc:`logging` for examples.
+
 no_configure_logging
   If true, logging is not configured. Defaults to false.
 
