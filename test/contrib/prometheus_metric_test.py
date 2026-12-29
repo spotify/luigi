@@ -4,7 +4,7 @@ from prometheus_client import CONTENT_TYPE_LATEST
 
 from luigi.contrib.prometheus_metric import PrometheusMetricsCollector
 from luigi.metrics import MetricsCollectors
-from luigi.scheduler import Scheduler
+from luigi.scheduler import DISABLED, FAILED, Scheduler
 
 try:
     from unittest import mock
@@ -18,6 +18,18 @@ TASK_FAMILY = "TaskFamily"
 A_PARAM_VALUE = "1"
 B_PARAM_VALUE = "2"
 C_PARAM_VALUE = "3"
+
+
+@pytest.mark.contrib
+@pytest.mark.parametrize("status", [DISABLED, FAILED])
+def test_task_without_start_time(status):
+    scheduler = Scheduler(metrics_collector=MetricsCollectors.prometheus)
+    scheduler.add_task(worker=WORKER, task_id=TASK_ID, family=TASK_FAMILY, status=status)
+
+    registry = scheduler._state._metrics_collector.registry
+    labels = {"family": TASK_FAMILY}
+    assert registry.get_sample_value(f"luigi_task_{status.lower()}_total", labels=labels) == 1
+    assert registry.get_sample_value("luigi_task_execution_time_seconds", labels=labels) is None
 
 
 @pytest.mark.contrib
