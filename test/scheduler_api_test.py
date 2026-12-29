@@ -439,6 +439,19 @@ class SchedulerApiTest(unittest.TestCase):
         for task_id in ("A_1", "A_2", "A_1_2"):
             self.assertEqual(2, self.sch.get_running_task_resources(task_id)["resources"]["x"])
 
+    def test_batch_retry_preserves_resource_requirements(self):
+        self.setTime(1)
+        self.sch.update_resources(x=3)
+        self._start_simple_batch(resources={"x": 3})
+        self.sch.decrease_running_task_resources("A_1_2", {"x": 1})
+        self.sch.add_task(worker=WORKER, task_id="A_1_2", status=FAILED, expl="batch failed")
+
+        self.setTime(102)
+        self.sch.prune()
+        pending = self.sch.task_list(PENDING, "")
+        for task_id in ("A_1", "A_2"):
+            self.assertEqual({"x": 3}, pending[task_id]["resources"])
+
     def test_batch_tracking_url(self):
         self._start_simple_batch()
         self.sch.add_task(worker=WORKER, task_id="A_1_2", tracking_url="http://test.tracking.url/")
