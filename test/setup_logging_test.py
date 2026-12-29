@@ -238,7 +238,7 @@ class TestLoggingFileDefaults(unittest.TestCase):
             for mode in ("build", "cli", "daemon"):
                 with self.subTest(mode=mode):
                     log = Path(directory) / f"{mode}.log"
-                    subprocess.run([sys.executable, "-c", script, str(config), str(log), mode], check=True, timeout=30)
+                    subprocess.run([sys.executable, "-c", script, str(config), log.as_posix(), mode], check=True, timeout=30)
                     self.assertIn("interpolated filename", log.read_text())
 
 
