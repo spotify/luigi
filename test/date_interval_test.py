@@ -24,6 +24,17 @@ from luigi.parameter import DateIntervalParameter as DI
 
 
 class DateIntervalTest(LuigiTestCase):
+    def test_iteration_yields_start_before_advancing(self):
+        class StartDate(datetime.date):
+            def __add__(self, delta):
+                raise AssertionError("Advanced past the requested date")
+
+        start = StartDate(2012, 1, 1)
+        interval = luigi.date_interval.Custom(start, datetime.date(2012, 2, 1))
+        self.assertEqual(next(iter(interval)), start)
+        self.assertIn(start, interval)
+        self.assertEqual(next(interval.hours()), datetime.datetime(2012, 1, 1))
+
     def test_date(self):
         di = DI().parse("2012-01-01")
         self.assertEqual(di.dates(), [datetime.date(2012, 1, 1)])
