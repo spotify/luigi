@@ -217,29 +217,37 @@ class SQLAlchemyTarget(luigi.Target):
         if self.marker_table_bound is None:
             self.create_marker_table()
 
-        table = self.marker_table_bound
         id_exists = self.exists()
         with self.engine.begin() as conn:
-            if not id_exists:
-                ins = table.insert().values(update_id=self.update_id, target_table=self.target_table, inserted=datetime.datetime.now())
-            else:
-                ins = (
-                    table.update()
-                    .where(sqlalchemy.and_(table.c.update_id == self.update_id, table.c.target_table == self.target_table))
-                    .values(update_id=self.update_id, target_table=self.target_table, inserted=datetime.datetime.now())
-                )
-            conn.execute(ins)
+            self._write_marker(conn, id_exists)
         assert self.exists()
 
+    def _touch_in_transaction(self, conn):
+        self._write_marker(conn, self._marker_exists(conn))
+        assert self._marker_exists(conn)
+
+    def _write_marker(self, conn, id_exists):
+        table = self.marker_table_bound
+        if not id_exists:
+            ins = table.insert().values(update_id=self.update_id, target_table=self.target_table, inserted=datetime.datetime.now())
+        else:
+            ins = (
+                table.update()
+                .where(sqlalchemy.and_(table.c.update_id == self.update_id, table.c.target_table == self.target_table))
+                .values(update_id=self.update_id, target_table=self.target_table, inserted=datetime.datetime.now())
+            )
+        conn.execute(ins)
+
     def exists(self):
-        row = None
         if self.marker_table_bound is None:
             self.create_marker_table()
         with self.engine.begin() as conn:
-            table = self.marker_table_bound
-            s = sqlalchemy.select(table).where(sqlalchemy.and_(table.c.update_id == self.update_id, table.c.target_table == self.target_table)).limit(1)
-            row = conn.execute(s).fetchone()
-        return row is not None
+            return self._marker_exists(conn)
+
+    def _marker_exists(self, conn):
+        table = self.marker_table_bound
+        s = sqlalchemy.select(table).where(sqlalchemy.and_(table.c.update_id == self.update_id, table.c.target_table == self.target_table)).limit(1)
+        return conn.execute(s).fetchone() is not None
 
     def create_marker_table(self):
         """
@@ -387,6 +395,14 @@ class CopyToTable(luigi.Task):
         output = self.output()
         engine = output.engine
         self.create_table(engine)
+        # Keep custom marker implementations on their existing public hooks.
+        atomic_marker = (
+            isinstance(output, SQLAlchemyTarget)
+            and getattr(output.touch, "__func__", None) is SQLAlchemyTarget.touch
+            and getattr(output.exists, "__func__", None) is SQLAlchemyTarget.exists
+        )
+        if atomic_marker and output.marker_table_bound is None:
+            output.create_marker_table()
         with engine.begin() as conn:
             rows = iter(self.rows())
             ins_rows = [dict(zip(("_" + c.key for c in self.table_bound.c), row)) for row in itertools.islice(rows, self.chunk_size)]
@@ -394,7 +410,10 @@ class CopyToTable(luigi.Task):
                 self.copy(conn, ins_rows, self.table_bound)
                 ins_rows = [dict(zip(("_" + c.key for c in self.table_bound.c), row)) for row in itertools.islice(rows, self.chunk_size)]
                 self._logger.info("Finished inserting %d rows into SQLAlchemy target" % len(ins_rows))
-        output.touch()
+            if atomic_marker:
+                output._touch_in_transaction(conn)
+        if not atomic_marker:
+            output.touch()
         self._logger.info("Finished inserting rows into SQLAlchemy target")
 
     def copy(self, conn, ins_rows, table_bound):
