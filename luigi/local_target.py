@@ -112,9 +112,16 @@ class LocalFileSystem(FileSystem):
             os.replace(old_path, new_path)
         except OSError as err:
             if err.errno == errno.EXDEV:
-                new_path_tmp = "%s-%09d" % (new_path, random.randint(0, 999999999))
-                shutil.copy(old_path, new_path_tmp)
-                os.replace(new_path_tmp, new_path)
+                with tempfile.NamedTemporaryFile(dir=d or ".", prefix=os.path.basename(new_path) + "-", delete=False) as tmp_file:
+                    new_path_tmp = tmp_file.name
+                try:
+                    shutil.copy(old_path, new_path_tmp)
+                    os.replace(new_path_tmp, new_path)
+                finally:
+                    try:
+                        os.remove(new_path_tmp)
+                    except FileNotFoundError:
+                        pass
                 os.remove(old_path)
             else:
                 raise err
