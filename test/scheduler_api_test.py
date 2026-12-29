@@ -439,6 +439,28 @@ class SchedulerApiTest(unittest.TestCase):
         for task_id in ("A_1", "A_2", "A_1_2"):
             self.assertEqual(2, self.sch.get_running_task_resources(task_id)["resources"]["x"])
 
+    def test_batch_waits_for_new_deps(self):
+        self._start_simple_batch()
+        self.sch.add_task(worker=WORKER, task_id="B")
+        self.sch.add_task(worker=WORKER, task_id="A_1_2", status=PENDING, new_deps=["B"], runnable=None)
+
+        response = self.sch.get_work(worker=WORKER)
+        self.assertEqual("B", response["task_id"])
+        self.assertIsNone(self.sch.get_work(worker=WORKER)["task_id"])
+
+        self.sch.add_task(worker=WORKER, task_id="B", status=DONE)
+        self.assertEqual({"A_1", "A_2"}, set(self.sch.get_work(worker=WORKER)["batch_task_ids"]))
+
+    def test_batch_new_deps_on_task_in_batch(self):
+        # A_2 runs for the batch and needs B, which needs A_1. A_1 must not wait for B.
+        self._start_simple_batch(use_max=True)
+        self.sch.add_task(worker=WORKER, task_id="B", deps=["A_1"])
+        self.sch.add_task(worker=WORKER, task_id="A_2", status=PENDING, new_deps=["B"], runnable=None)
+
+        for task_id in ("A_1", "B", "A_2"):
+            self.assertEqual(task_id, self.sch.get_work(worker=WORKER)["task_id"])
+            self.sch.add_task(worker=WORKER, task_id=task_id, status=DONE)
+
     def test_batch_tracking_url(self):
         self._start_simple_batch()
         self.sch.add_task(worker=WORKER, task_id="A_1_2", tracking_url="http://test.tracking.url/")
