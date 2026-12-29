@@ -15,6 +15,7 @@
 # limitations under the License.
 #
 
+import gzip
 import io
 import locale
 import os
@@ -454,7 +455,28 @@ class NewlineFormat(WrappedFormat):
     wrapper_cls = NewlineWrapper
 
 
+class _GzipStream(FileWrapper):
+    """Finish the gzip stream before closing or committing its underlying pipe."""
+
+    def __init__(self, pipe, mode, compresslevel=6):
+        self._pipe = pipe
+        # Do not store a target's temporary filename in the gzip header.
+        super().__init__(gzip.GzipFile(filename="", mode=mode, fileobj=pipe, compresslevel=compresslevel))
+
+    def close(self):
+        if not self.closed:
+            self._subpipe.close()
+            self._pipe.close()
+
+    def __exit__(self, *args):
+        if not self.closed:
+            self._subpipe.close()
+            return self._pipe.__exit__(*args)
+
+
 class GzipFormat(Format):
+    """Use Python's gzip module on Windows and gzip/gunzip commands on POSIX."""
+
     input = "bytes"
     output = "bytes"
 
@@ -462,9 +484,14 @@ class GzipFormat(Format):
         self.compression_level = compression_level
 
     def pipe_reader(self, input_pipe):
+        if os.name == "nt":
+            return _GzipStream(input_pipe, "rb")
         return InputPipeProcessWrapper(["gunzip"], input_pipe)
 
     def pipe_writer(self, output_pipe):
+        if os.name == "nt":
+            level = 6 if self.compression_level is None else int(self.compression_level)
+            return _GzipStream(output_pipe, "wb", level)
         args = ["gzip"]
         if self.compression_level is not None:
             args.append("-" + str(int(self.compression_level)))

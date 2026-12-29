@@ -23,6 +23,7 @@ import os
 import random
 import shutil
 import sys
+import tempfile
 from errno import EEXIST, EXDEV
 
 import mock
@@ -272,6 +273,42 @@ class LocalTargetRelativeTest(LocalTargetTest):
     # We had a bug that caused relative file paths to fail, adding test for it
     path = "test.txt"
     copy = "copy.txt"
+
+
+@mock.patch("os.name", "nt")
+class WindowsGzipTest(unittest.TestCase):
+    def test_round_trip_without_executables(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = LocalTarget(os.path.join(directory, "data.gz"), luigi.format.GzipFormat(compression_level=1))
+            with mock.patch("subprocess.Popen", side_effect=AssertionError("unexpected subprocess")):
+                with target.open("w") as stream:
+                    stream.write(b"first\nsecond\n")
+                    self.assertFalse(target.exists())
+                with gzip.open(target.path) as stream:
+                    self.assertEqual(stream.read(), b"first\nsecond\n")
+                with target.open("r") as stream:
+                    self.assertEqual(list(stream), [b"first\n", b"second\n"])
+
+    def test_explicit_close_commits_once(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = LocalTarget(os.path.join(directory, "data.gz"), luigi.format.Gzip)
+            stream = target.open("w")
+            stream.write(b"test")
+            stream.close()
+            stream.close()
+            with target.open("r") as reader:
+                self.assertEqual(reader.read(), b"test")
+
+    def test_failed_write_does_not_commit(self):
+        pipe = mock.MagicMock()
+        pipe.__exit__.return_value = False
+        error = ValueError("failed while writing")
+        with self.assertRaises(ValueError):
+            with luigi.format.Gzip.pipe_writer(pipe) as stream:
+                stream.write(b"partial")
+                raise error
+        pipe.close.assert_not_called()
+        pipe.__exit__.assert_called_once_with(ValueError, error, mock.ANY)
 
 
 class TmpFileTest(unittest.TestCase):
