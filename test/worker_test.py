@@ -804,6 +804,37 @@ class WorkerTest(LuigiTestCase):
             self.assertTrue(task.complete())
             self.assertFalse(task.has_run)
 
+    def test_run_batch_job_with_dynamic_dependency(self):
+        completed = set()
+        runs = []
+
+        class DynamicDependency(luigi.Task):
+            def run(self):
+                completed.add(self.task_id)
+
+            def complete(self):
+                return self.task_id in completed
+
+        class DynamicBatchJob(luigi.Task):
+            values = luigi.parameter.Parameter(batch_method=",".join)
+
+            def run(self):
+                runs.append(self.values)
+                if len(runs) > 10:
+                    raise KeyboardInterrupt("the batch runs again and again without its dependency")
+                yield DynamicDependency()
+                completed.update(self.values.split(","))
+
+            def complete(self):
+                return completed.issuperset(self.values.split(","))
+
+        for value in "123":
+            self.assertTrue(self.w.add(DynamicBatchJob(value)))
+        self.assertTrue(self.w.run())
+        # once to discover the dependency and once to finish
+        self.assertEqual(2, len(runs))
+        self.assertEqual({"1", "2", "3"}, set(runs[-1].split(",")))
+
     def test_run_max_batch_job(self):
         completed = set()
 

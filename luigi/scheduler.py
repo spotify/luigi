@@ -772,6 +772,36 @@ class Scheduler:
             if t is not None and prio > t.priority:
                 self._update_priority(t, prio, worker)
 
+    def _add_batch_deps(self, batch_id, new_deps):
+        """
+        Add the dynamic dependencies of a batch to the tasks in the batch.
+
+        Otherwise these tasks could be batched and run again before the dependencies are done.
+        Dependencies that need a task in the batch are skipped, since the tasks would wait for each other forever.
+        """
+        batch_tasks = self._state.get_batch_running_tasks(batch_id)
+        batch_task_ids = {batch_task.id for batch_task in batch_tasks}
+        deps = {dep for dep in new_deps if not self._depends_on_any(dep, batch_task_ids)}
+        for batch_task in batch_tasks:
+            batch_task.deps.update(deps)
+
+    def _depends_on_any(self, task_id, other_task_ids):
+        """
+        Return whether the task is one of the other tasks, or depends on one of them directly or indirectly.
+        """
+        seen = {task_id}
+        stack = [task_id]
+        while stack:
+            current_id = stack.pop()
+            if current_id in other_task_ids:
+                return True
+            current = self._state.get_task(current_id)
+            if current is not None:
+                unseen = current.deps - seen
+                seen |= unseen
+                stack.extend(unseen)
+        return False
+
     @rpc_method()
     def add_task_batcher(self, worker, task_family, batched_args, max_batch_size=float("inf")):
         self._state.set_batcher(worker, task_family, batched_args, max_batch_size)
@@ -914,6 +944,10 @@ class Scheduler:
             if task.batch_id is not None:
                 for batch_task in self._state.get_batch_running_tasks(task.batch_id):
                     batch_task.expl = expl
+
+        if new_deps and status == PENDING and task.status == RUNNING and task.batch_id is not None:
+            # must be done before set_status, which releases the tasks from the batch
+            self._add_batch_deps(task.batch_id, new_deps)
 
         task_is_not_running = task.status not in (RUNNING, BATCH_RUNNING)
         task_started_a_run = status in (DONE, FAILED, RUNNING)
