@@ -531,7 +531,7 @@ class SimpleTaskState:
         self.set_status(task, BATCH_RUNNING)
         task.batch_id = batch_id
         task.worker_running = worker_id
-        task.resources_running = task.resources
+        task.resources_running = task.resources.copy()
         task.time_running = time.time()
 
     def set_status(self, task, new_status, config=None):
