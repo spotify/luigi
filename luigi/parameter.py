@@ -1537,9 +1537,12 @@ class TupleParameter(ListParameter[ListT]):
             return tuple(result)  # if this causes an error, let that error be raised.
 
     def _convert_iterable_to_tuple(self, x):
-        if isinstance(x, str):
-            return x
-        return tuple(x)
+        # Only convert top-level nested lists, one level deep (``normalize()`` freezes
+        # anything deeper); scalars (numbers, booleans, None), strings and dicts are
+        # kept as they are.
+        if isinstance(x, list):
+            return tuple(x)
+        return x
 
 
 class OptionalTupleParameter(OptionalParameterMixin[ListT], TupleParameter):  # type: ignore[misc]
@@ -1641,7 +1644,7 @@ class OptionalNumericalParameter(OptionalParameterMixin[NumericalType], Numerica
 
     def __init__(
         self,
-        default: Union[Optional[NumericalType], _NoValueType] = _no_value,
+        default: Union[Optional[NumericalType], _NoValueType] = None,
         **kwargs: Unpack[_ParameterKwargs],
     ):
         NumericalParameter.__init__(self, default=default, **kwargs)  # type: ignore[arg-type, misc]
@@ -1780,7 +1783,7 @@ class OptionalChoiceParameter(OptionalParameterMixin[ChoiceType], ChoiceParamete
 
     def __init__(
         self,
-        default: Union[Optional[ChoiceType], _NoValueType] = _no_value,
+        default: Union[Optional[ChoiceType], _NoValueType] = None,
         var_type: Type[ChoiceType] = str,  # type: ignore[assignment]
         choices: Optional[Sequence[ChoiceType]] = None,
         **kwargs: Unpack[_ParameterKwargs],
