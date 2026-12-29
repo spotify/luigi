@@ -38,15 +38,18 @@ class PrometheusMetricsCollector(MetricsCollector):
 
     def handle_task_failed(self, task):
         self.task_failed_counter.labels(**self._generate_task_labels(task)).inc()
-        self.task_execution_time.labels(**self._generate_task_labels(task)).set(task.updated - task.time_running)
+        self._set_task_execution_time(task)
 
     def handle_task_disabled(self, task, config):
         self.task_disabled_counter.labels(**self._generate_task_labels(task)).inc()
-        self.task_execution_time.labels(**self._generate_task_labels(task)).set(task.updated - task.time_running)
+        self._set_task_execution_time(task)
 
     def handle_task_done(self, task):
         self.task_done_counter.labels(**self._generate_task_labels(task)).inc()
-        # time_running can be `None` if task was already complete
+        self._set_task_execution_time(task)
+
+    def _set_task_execution_time(self, task):
+        # A task can reach a terminal state without ever running.
         if task.time_running is not None:
             self.task_execution_time.labels(**self._generate_task_labels(task)).set(task.updated - task.time_running)
 
