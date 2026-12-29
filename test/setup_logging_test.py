@@ -1,6 +1,15 @@
+import subprocess
+import sys
+import tempfile
+import textwrap
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
 from helpers import unittest
 
 from luigi.configuration import LuigiConfigParser, LuigiTomlParser, get_config
+from luigi.interface import core
 from luigi.setup_logging import DaemonLogging, InterfaceLogging
 
 
@@ -132,6 +141,105 @@ class TestInterfaceLogging(TestDaemonLogging):
         opts.log_level = "INFO"
         result = self.cls._default(opts)
         self.assertTrue(result)
+
+
+class TestLoggingFileDefaults(unittest.TestCase):
+    logging_conf = "./test/testconfig/logging.cfg"
+    defaults = {"logfilename": "/tmp/luigi-test.log"}
+
+    def test_daemon_defaults_from_ini(self):
+        config = LuigiConfigParser()
+        config.read_dict({"core": {"logging_conf_file": self.logging_conf, "logging_conf_defaults": '{"logfilename": "/tmp/luigi-test.log"}'}})
+        with patch.object(DaemonLogging, "config", config), patch("logging.config.fileConfig") as file_config:
+            self.assertTrue(DaemonLogging._conf(None))
+            file_config.assert_called_once_with(self.logging_conf, defaults=self.defaults)
+
+    def test_daemon_defaults_from_toml(self):
+        config = LuigiTomlParser()
+        config.data = {"core": {"logging_conf_file": self.logging_conf, "logging_conf_defaults": self.defaults}}
+        with patch.object(DaemonLogging, "config", config), patch("logging.config.fileConfig") as file_config:
+            self.assertTrue(DaemonLogging._conf(None))
+            file_config.assert_called_once_with(self.logging_conf, defaults=self.defaults)
+
+    def test_interface_defaults_from_core_options(self):
+        opts = core(logging_conf_file=self.logging_conf, logging_conf_defaults=self.defaults)
+        with patch("logging.config.fileConfig") as file_config:
+            self.assertTrue(InterfaceLogging._conf(opts))
+            file_config.assert_called_once_with(self.logging_conf, defaults=self.defaults, disable_existing_loggers=False)
+
+    def test_interface_no_defaults_preserves_existing_behavior(self):
+        opts = SimpleNamespace(logging_conf_file=self.logging_conf)
+        with patch("logging.config.fileConfig") as file_config:
+            self.assertTrue(InterfaceLogging._conf(opts))
+            file_config.assert_called_once_with(self.logging_conf, disable_existing_loggers=False)
+
+    def test_invalid_defaults_are_rejected_before_loading_file(self):
+        config = LuigiTomlParser()
+        config.data = {"core": {"logging_conf_file": self.logging_conf, "logging_conf_defaults": ["not", "a", "mapping"]}}
+        with patch.object(DaemonLogging, "config", config), patch("logging.config.fileConfig") as file_config:
+            with self.assertRaisesRegex(ValueError, "logging_conf_defaults must be a mapping"):
+                DaemonLogging._conf(None)
+            file_config.assert_not_called()
+
+    def test_worker_and_daemon_interpolate_log_filename(self):
+        # fileConfig changes global loggers/handlers, so exercise the real
+        # configuration in a child process rather than disturbing the test runner.
+        contents = textwrap.dedent("""\
+            [loggers]
+            keys=root
+            [handlers]
+            keys=file
+            [formatters]
+            keys=plain
+            [logger_root]
+            level=INFO
+            handlers=file
+            [handler_file]
+            class=FileHandler
+            level=INFO
+            formatter=plain
+            args=('%(logfilename)s',)
+            [formatter_plain]
+            format=%(message)s
+            """)
+        script = textwrap.dedent("""\
+            import json
+            import logging
+            import sys
+            import luigi
+            from luigi.configuration import LuigiConfigParser
+            from luigi.setup_logging import DaemonLogging
+
+            class Task(luigi.Task):
+                def complete(self):
+                    return True
+
+            defaults = {"logfilename": sys.argv[2]}
+            if sys.argv[3] == "build":
+                assert luigi.build([Task()], local_scheduler=True,
+                                   logging_conf_file=sys.argv[1],
+                                   logging_conf_defaults=defaults)
+            elif sys.argv[3] == "cli":
+                assert luigi.run(["--local-scheduler", "--no-lock",
+                                  "--logging-conf-file", sys.argv[1],
+                                  "--logging-conf-defaults", json.dumps(defaults)],
+                                 main_task_cls=Task)
+            else:
+                config = LuigiConfigParser()
+                config.read_dict({"core": {"logging_conf_file": sys.argv[1],
+                                           "logging_conf_defaults": json.dumps(defaults)}})
+                DaemonLogging.config = config
+                assert DaemonLogging._conf(None)
+            logging.getLogger().info("interpolated filename")
+            """)
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "logging.cfg"
+            config.write_text(contents)
+            for mode in ("build", "cli", "daemon"):
+                with self.subTest(mode=mode):
+                    log = Path(directory) / f"{mode}.log"
+                    subprocess.run([sys.executable, "-c", script, str(config), str(log), mode], check=True, timeout=30)
+                    self.assertIn("interpolated filename", log.read_text())
 
 
 class PatchedLogging(InterfaceLogging):
