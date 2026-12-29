@@ -326,7 +326,13 @@ function visualiserApp(luigi) {
     function showErrorTrace(data) {
         data.error = decodeError(data.error);
         if (data.taskParams) {
-          data.taskParams = Object.entries(data.taskParams).map(([k,v]) => `--${k.replace(/_/g, '-')} ${JSON.stringify(v)}`).join(" ");
+          if (Array.isArray(data.rerunArgs)) {
+            // New workers ship the ready-made argument list; see
+            // Task._get_rerun_args for the rendering rules.
+            data.taskParams = data.rerunArgs.join(" ");
+          } else {
+            data.taskParams = Object.entries(data.taskParams).map(([k,v]) => `--${k.replace(/_/g, '-')} ${JSON.stringify(v)}`).join(" ");
+          }
         }
         $("#errorModal").empty().append(renderTemplate("errorTemplate", data));
         $("#errorModal").modal({});
@@ -343,7 +349,7 @@ function visualiserApp(luigi) {
                         if (data.statusMessage === null)
                             $("#statusMessageModal pre").hide();
                         else {
-                            $("#statusMessageModal pre").html(data.statusMessage).show();
+                            $("#statusMessageModal pre").text(data.statusMessage).show();
                         }
                     });
                     luigi.getTaskProgressPercentage(data.taskId, function(data) {
@@ -396,7 +402,7 @@ function visualiserApp(luigi) {
                                 if (response != null) {
                                     clearInterval(interval);
                                     $responseSpinner.hide();
-                                    $responseContent.html(response);
+                                    $responseContent.text(response);
                                 }
                             });
                         }, 1000);
@@ -778,7 +784,7 @@ function visualiserApp(luigi) {
                 }
             }
             var styleTooltip = function(name, description) {
-                return "<p class='name'>" + name + "</p><p class='description'>" + description + "</p>";
+                return "<p class='name'>" + escapeHtml(name) + "</p><p class='description'>" + escapeHtml(String(description)) + "</p>";
             };
             inner.call(render, g);
             if(paint){

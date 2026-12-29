@@ -27,9 +27,9 @@ This module contains the main() method which will be used to run the
 mapper, combiner, or reducer on the Hadoop nodes.
 """
 
-import pickle
 import logging
 import os
+import pickle
 import sys
 import tarfile
 import traceback
@@ -53,7 +53,7 @@ class Runner:
         elif kind == "reduce":
             self.job.run_reducer(stdin, stdout)
         else:
-            raise Exception('weird command: %s' % kind)
+            raise Exception("weird command: %s" % kind)
 
     def extract_packages_archive(self):
         if not os.path.exists("packages.tar"):
@@ -63,13 +63,13 @@ class Runner:
         for tarinfo in tar:
             tar.extract(tarinfo)
         tar.close()
-        if '' not in sys.path:
-            sys.path.insert(0, '')
+        if "" not in sys.path:
+            sys.path.insert(0, "")
 
 
 def print_exception(exc):
     tb = traceback.format_exc()
-    print('luigi-exc-hex=%s' % tb.encode('hex'), file=sys.stderr)
+    print("luigi-exc-hex=%s" % tb.encode("hex"), file=sys.stderr)
 
 
 def main(args=None, stdin=sys.stdin, stdout=sys.stdout, print_exception=print_exception):
@@ -92,5 +92,5 @@ def main(args=None, stdin=sys.stdin, stdout=sys.stdout, print_exception=print_ex
         raise
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()
