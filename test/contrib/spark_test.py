@@ -228,6 +228,12 @@ class SparkSubmitTaskTest(unittest.TestCase):
             ],
         )
 
+    def test_supervise_is_read_as_boolean(self):
+        for value, expected in (("true", True), ("false", False)):
+            with self.subTest(value=value):
+                command = with_config({"spark": {"supervise": value}})(TestDefaultSparkSubmitTask().spark_command)()
+                self.assertEqual("--supervise" in command, expected)
+
     @patch("luigi.contrib.external_program.logger")
     @patch("luigi.contrib.external_program.tempfile.TemporaryFile")
     @patch("luigi.contrib.external_program.subprocess.Popen")
@@ -377,6 +383,14 @@ class PySparkTaskTest(unittest.TestCase):
         sc.textFile.assert_called_with("input")
         sc.textFile.return_value.saveAsTextFile.assert_called_with("output")
         sc.stop.assert_called_once_with()
+
+    def test_use_spark_session_is_read_as_boolean(self):
+        from luigi.contrib.pyspark_runner import PySparkRunner, PySparkSessionRunner, _get_runner_class
+
+        for value, expected in (("true", PySparkSessionRunner), ("false", PySparkRunner)):
+            with self.subTest(value=value):
+                runner = with_config({"pyspark_runner": {"use_spark_session": value}})(_get_runner_class)()
+                self.assertIs(runner, expected)
 
     def test_pyspark_session_runner_use_spark_session_true(self):
         pyspark = MagicMock()

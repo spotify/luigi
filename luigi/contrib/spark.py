@@ -157,7 +157,7 @@ class SparkSubmitTask(ExternalProgramTask):
 
     @property
     def supervise(self):
-        return bool(configuration.get_config().get(self.spark_version, "supervise", False))
+        return configuration.get_config().getboolean(self.spark_version, "supervise", False)
 
     @property
     def total_executor_cores(self):
