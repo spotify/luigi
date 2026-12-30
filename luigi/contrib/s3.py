@@ -192,23 +192,62 @@ class S3Client(FileSystem):
         if self._exists(bucket, "{}{}".format(key, S3_DIRECTORY_MARKER_SUFFIX_0)):
             delete_key_list.append({"Key": "{}{}".format(key, S3_DIRECTORY_MARKER_SUFFIX_0)})
 
-        if len(delete_key_list) > 0:
-            n = 1000
-            for i in range(0, len(delete_key_list), n):
-                self.s3.meta.client.delete_objects(Bucket=bucket, Delete={"Objects": delete_key_list[i : i + n]})
-            return True
+        return self._delete_keys(bucket, delete_key_list)
 
-        return False
+    def _delete_keys(self, bucket, delete_key_list):
+        for i in range(0, len(delete_key_list), 1000):
+            self.s3.meta.client.delete_objects(Bucket=bucket, Delete={"Objects": delete_key_list[i : i + 1000]})
+        return bool(delete_key_list)
 
-    def move(self, source_path, destination_path, **kwargs):
+    def move(self, source_path, destination_path, threads=DEFAULT_THREADS, start_time=None, end_time=None, **kwargs):
         """
-        Rename/move an object from one S3 location to another.
-        :param source_path: The `s3://` path of the directory or key to copy from
-        :param destination_path: The `s3://` path of the directory or key to copy to
-        :param kwargs: Keyword arguments are passed to the boto3 function `copy`
+        Move an object or directory from one S3 location to another.
+        For directories, only remove the selected keys after all copies succeed.
+        :param source_path: The ``s3://`` path of the directory or key to copy from
+        :param destination_path: The ``s3://`` path of the directory or key to copy to
+        :param threads: Number of threads to use when copying (minimum 3)
+        :param start_time: Only move directory entries modified after this time
+        :param end_time: Only move directory entries modified before this time
+        :param kwargs: Keyword arguments are passed to the boto3 function ``copy``
         """
-        self.copy(source_path, destination_path, **kwargs)
-        self.remove(source_path)
+        bucket, key = self._path_to_bucket_and_key(source_path)
+        dst_bucket, dst_key = self._path_to_bucket_and_key(destination_path)
+        if self._is_root(key):
+            raise InvalidDeleteException("Cannot move root of bucket at path %s" % source_path)
+        if (bucket, key) == (dst_bucket, dst_key):
+            raise InvalidDeleteException("Cannot move a path onto itself: %s" % source_path)
+
+        threads = max(3, threads)
+        if not self.isdir(source_path):
+            self._copy_file(source_path, destination_path, threads=threads, **kwargs)
+            self.s3.meta.client.delete_object(Bucket=bucket, Key=key)
+            return
+
+        src_prefix = self._add_path_delimiter(key)
+        dst_prefix = self._add_path_delimiter(dst_key)
+        if bucket == dst_bucket and dst_prefix.startswith(src_prefix):
+            raise InvalidDeleteException("Cannot move a directory into itself: %s" % source_path)
+
+        # Snapshot just keys and sizes. Relisting after the copy could delete new arrivals or unselected files.
+        entries = list(self._dir_entries(source_path, start_time, end_time))
+        marker_key = src_prefix[:-1] + S3_DIRECTORY_MARKER_SUFFIX_0
+        if bucket == dst_bucket and src_prefix.startswith(dst_prefix):
+            # A move to a parent can map a nested file back into the source directory.
+            for name, _ in entries:
+                destination = dst_prefix + name[len(src_prefix) :]
+                if destination.startswith(src_prefix) or destination == marker_key:
+                    raise InvalidDeleteException("Destination overlaps the source directory: %s" % source_path)
+
+        whole_directory = start_time is None and end_time is None
+        # Remove empty directory markers only when moving the whole directory.
+        delete_keys = [{"Key": name} for name, size in entries if name not in (src_prefix, src_prefix + "/") or (whole_directory and size == 0)]
+        if whole_directory:
+            marker = self.get_key("s3://%s/%s" % (bucket, marker_key))
+            if marker is not None and marker.size == 0:
+                delete_keys.append({"Key": marker.key})
+
+        self._copy_dir(source_path, destination_path, entries, threads=threads, **kwargs)
+        self._delete_keys(bucket, delete_keys)
 
     def get_key(self, path):
         """
@@ -283,7 +322,8 @@ class S3Client(FileSystem):
         threads = 3 if threads < 3 else threads
 
         if self.isdir(source_path):
-            return self._copy_dir(source_path, destination_path, threads=threads, start_time=start_time, end_time=end_time, part_size=part_size, **kwargs)
+            entries = self._dir_entries(source_path, start_time, end_time)
+            return self._copy_dir(source_path, destination_path, entries, threads=threads, part_size=part_size, **kwargs)
 
         # If the file isn't a directory just perform a simple copy
         else:
@@ -300,7 +340,11 @@ class S3Client(FileSystem):
 
         return 1, item.size
 
-    def _copy_dir(self, source_path, destination_path, threads=DEFAULT_THREADS, start_time=None, end_time=None, part_size=DEFAULT_PART_SIZE, **kwargs):
+    def _dir_entries(self, source_path, start_time, end_time):
+        for item in self.list(source_path, start_time=start_time, end_time=end_time, return_key=True):
+            yield item.key, item.size
+
+    def _copy_dir(self, source_path, destination_path, entries, threads=DEFAULT_THREADS, part_size=DEFAULT_PART_SIZE, **kwargs):
         start = datetime.datetime.now()
         copy_jobs = []
         management_pool = ThreadPool(processes=threads)
@@ -312,13 +356,13 @@ class S3Client(FileSystem):
         key_path_len = len(src_prefix)
         total_size_bytes = 0
         total_keys = 0
-        for item in self.list(source_path, start_time=start_time, end_time=end_time, return_key=True):
-            path = item.key[key_path_len:]
+        for name, size in entries:
+            path = name[key_path_len:]
             # prevents copy attempt of empty key in folder
             if path != "" and path != "/":
                 total_keys += 1
-                total_size_bytes += item.size
-                copy_source = {"Bucket": src_bucket, "Key": src_prefix + path}
+                total_size_bytes += size
+                copy_source = {"Bucket": src_bucket, "Key": name}
                 the_kwargs = {"Config": transfer_config, "ExtraArgs": kwargs}
                 job = management_pool.apply_async(self.s3.meta.client.copy, args=(copy_source, dst_bucket, dst_prefix + path), kwds=the_kwargs)
                 copy_jobs.append(job)
