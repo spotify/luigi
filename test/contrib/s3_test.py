@@ -395,6 +395,20 @@ class TestS3Client(unittest.TestCase):
 
         self.assertFalse(s3_client.isdir("s3://mybucket/dir/foo/bar"))
 
+    def test_mkdir_without_parents(self):
+        create_bucket()
+        s3_client = S3Client(AWS_ACCESS_KEY, AWS_SECRET_KEY)
+
+        s3_client.mkdir("s3://mybucket/dir", parents=False)
+        self.assertTrue(s3_client.isdir("s3://mybucket/dir"))
+
+        s3_client.mkdir("s3://mybucket/dir/child/", parents=False)
+        self.assertTrue(s3_client.isdir("s3://mybucket/dir/child"))
+
+        path = "s3://mybucket/dir/other//"
+        s3_client.mkdir(path, parents=False)
+        self.assertEqual(s3_client.get_as_bytes(path), b"")
+
     def test_listdir(self):
         create_bucket()
         s3_client = S3Client(AWS_ACCESS_KEY, AWS_SECRET_KEY)
