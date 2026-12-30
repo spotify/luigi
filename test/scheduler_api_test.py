@@ -432,6 +432,23 @@ class SchedulerApiTest(unittest.TestCase):
         for task_id in ("A_1", "A_2", "A_1_2"):
             self.assertEqual(30, self.sch.get_task_progress_percentage(task_id)["progressPercentage"])
 
+    def test_dispatched_batch_reserves_resources_once(self):
+        self.sch.update_resources(x=3)
+        self._start_simple_batch(mark_running=False, resources={"x": 2})
+
+        self.sch.add_task(worker="other", task_id="B", resources={"x": 1})
+        self.assertEqual("B", self.sch.get_work(worker="other")["task_id"])
+        self.sch.add_task(worker="other", task_id="C", resources={"x": 1})
+        self.assertIsNone(self.sch.get_work(worker="other")["task_id"])
+
+    def test_running_batch_uses_runner_resources_only(self):
+        self.sch.update_resources(x=3)
+        self._start_simple_batch(resources={"x": 3})
+        self.sch.decrease_running_task_resources("A_1_2", {"x": 1})
+
+        self.sch.add_task(worker="other", task_id="B", resources={"x": 1})
+        self.assertEqual("B", self.sch.get_work(worker="other")["task_id"])
+
     def test_batch_decrease_resources(self):
         self.sch.update_resources(x=3)
         self._start_simple_batch(resources={"x": 3})
