@@ -15,6 +15,7 @@
 # the License.
 #
 
+import datetime
 import os
 import sys
 import tempfile
@@ -492,6 +493,111 @@ class TestS3Client(unittest.TestCase):
             s3_client.put(self.tempFilePath, "s3://mybucket/removemedir/file{i}".format(i=i))
         self.assertTrue(s3_client.remove("s3://mybucket/removemedir/"))
         self.assertFalse(s3_client.exists("s3://mybucket/removedir/"))
+
+    def test_move_dir_with_no_matching_objects_keeps_source(self):
+        create_bucket()
+        client = S3Client(AWS_ACCESS_KEY, AWS_SECRET_KEY)
+        client.put_string("original", "s3://mybucket/events/a")
+        tomorrow = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=1)
+
+        client.move("s3://mybucket/events", "s3://mybucket/archive", start_time=tomorrow, threads=3)
+
+        self.assertEqual(["a"], list(client.list("s3://mybucket/events")))
+        self.assertFalse(client.exists("s3://mybucket/archive"))
+
+    def test_move_dir_preserves_new_arrivals(self):
+        create_bucket()
+        client = S3Client(AWS_ACCESS_KEY, AWS_SECRET_KEY)
+        client.put_string("original", "s3://mybucket/events/a")
+        copy = client.s3.meta.client.copy
+
+        def copy_with_new_arrival(*args, **kwargs):
+            copy(*args, **kwargs)
+            client.put_string("new", "s3://mybucket/events/late")
+
+        with patch.object(client.s3.meta.client, "copy", side_effect=copy_with_new_arrival):
+            client.move("s3://mybucket/events/", "s3://mybucket/archive", threads=3)
+
+        self.assertEqual(["late"], list(client.list("s3://mybucket/events")))
+        self.assertEqual("original", client.get_as_string("s3://mybucket/archive/a"))
+
+    def test_move_dir_into_itself(self):
+        create_bucket()
+        client = S3Client(AWS_ACCESS_KEY, AWS_SECRET_KEY)
+        client.put_string("original", "s3://mybucket/events/a")
+
+        for destination in ("events/archive", "events/", "events"):
+            with self.assertRaises(InvalidDeleteException):
+                client.move("s3://mybucket/events", "s3://mybucket/" + destination, threads=3)
+            self.assertEqual(["a"], list(client.list("s3://mybucket/events")))
+
+    def test_move_dir_to_parent_rejects_overlapping_keys_before_copy(self):
+        create_bucket()
+        client = S3Client(AWS_ACCESS_KEY, AWS_SECRET_KEY)
+        client.put_string("first", "s3://mybucket/events/batch/a")
+        client.put_string("second", "s3://mybucket/events/batch/batch/a")
+
+        with self.assertRaises(InvalidDeleteException):
+            client.move("s3://mybucket/events/batch", "s3://mybucket/events", threads=3)
+
+        self.assertFalse(client.exists("s3://mybucket/events/a"))
+        self.assertEqual("first", client.get_as_string("s3://mybucket/events/batch/a"))
+        self.assertEqual("second", client.get_as_string("s3://mybucket/events/batch/batch/a"))
+
+    def test_move_dir_to_parent_cannot_overwrite_directory_marker(self):
+        create_bucket()
+        client = S3Client(AWS_ACCESS_KEY, AWS_SECRET_KEY)
+        client.put_string("", "s3://mybucket/events/batch_$folder$")
+        client.put_string("original", "s3://mybucket/events/batch/batch_$folder$")
+
+        with self.assertRaises(InvalidDeleteException):
+            client.move("s3://mybucket/events/batch", "s3://mybucket/events", threads=3)
+
+        self.assertEqual("original", client.get_as_string("s3://mybucket/events/batch/batch_$folder$"))
+
+    def test_move_dir_to_parent_with_time_window(self):
+        create_bucket()
+        client = S3Client(AWS_ACCESS_KEY, AWS_SECRET_KEY)
+        source = "s3://mybucket/events/batch"
+        for name in ("a", "b", "c"):
+            client.put_string(name, source + "/" + name)
+
+        # Give the three objects distinct modification times without sleeping between writes.
+        objects = list(client.list(source, return_key=True))
+        start = datetime.datetime(2024, 1, 1, tzinfo=datetime.timezone.utc)
+        for index, obj in enumerate(objects):
+            obj.meta.data["LastModified"] = start + datetime.timedelta(days=index)
+        with patch.object(client.s3, "Bucket") as bucket:
+            bucket.return_value.objects.filter.return_value = objects
+            client.move(source, "s3://mybucket/events", start_time=start, end_time=start + datetime.timedelta(days=2), threads=3)
+
+        self.assertEqual(["a", "c"], list(client.list(source)))
+        self.assertEqual("b", client.get_as_string("s3://mybucket/events/b"))
+
+    def test_move_dir_cleans_up_markers_and_keeps_siblings(self):
+        create_bucket()
+        client = S3Client(AWS_ACCESS_KEY, AWS_SECRET_KEY)
+        client.put_string("", "s3://mybucket/events_$folder$")
+        client.put_string("", "s3://mybucket/events/")
+        client.put_string("original", "s3://mybucket/events/a")
+        client.put_string("sibling", "s3://mybucket/events-old/a")
+
+        client.move("s3://mybucket/events/", "s3://mybucket/events-new", threads=1)
+
+        self.assertFalse(client.exists("s3://mybucket/events"))
+        self.assertEqual("original", client.get_as_string("s3://mybucket/events-new/a"))
+        self.assertEqual("sibling", client.get_as_string("s3://mybucket/events-old/a"))
+
+    def test_move_dir_failed_copy_keeps_source(self):
+        create_bucket()
+        client = S3Client(AWS_ACCESS_KEY, AWS_SECRET_KEY)
+        client.put_string("original", "s3://mybucket/events/a")
+
+        with patch.object(client.s3.meta.client, "copy", side_effect=RuntimeError("copy failed")):
+            with self.assertRaisesRegex(RuntimeError, "copy failed"):
+                client.move("s3://mybucket/events", "s3://mybucket/archive", threads=3)
+
+        self.assertEqual(["a"], list(client.list("s3://mybucket/events")))
 
     @skipOnTravisAndGithubActions("passes and fails intermitantly, suspecting it's a race condition not handled by moto")
     def test_copy_multiple_parts_non_exact_fit(self):
