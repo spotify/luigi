@@ -1072,7 +1072,14 @@ class Scheduler:
     def _used_resources(self):
         used_resources = collections.defaultdict(int)
         if self._resources is not None:
-            for task in self._state.get_active_tasks_by_status(RUNNING):
+            # Count the runner first, or one batch member while the worker
+            # is still registering the runner after get_work.
+            counted_batches = set()
+            for task in self._state.get_active_tasks_by_status(RUNNING, BATCH_RUNNING):
+                if task.batch_id is not None:
+                    if task.status == BATCH_RUNNING and task.batch_id in counted_batches:
+                        continue
+                    counted_batches.add(task.batch_id)
                 resources_running = getattr(task, "resources_running", task.resources)
                 if resources_running:
                     for resource, amount in resources_running.items():
