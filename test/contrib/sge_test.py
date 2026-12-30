@@ -19,6 +19,7 @@ import logging
 import os
 import os.path
 import subprocess
+import tempfile
 import unittest
 from glob import glob
 
@@ -27,6 +28,7 @@ from mock import patch
 
 import luigi
 from luigi.contrib.sge import SGEJobTask, _parse_qstat_state
+from luigi.contrib.sge_runner import _do_work_on_compute_node
 
 DEFAULT_HOME = "/home"
 
@@ -58,6 +60,28 @@ class TestSGEWrappers(unittest.TestCase):
         self.assertEqual(_parse_qstat_state(QSTAT_OUTPUT, 3), "t")
         self.assertEqual(_parse_qstat_state("", 1), "u")
         self.assertEqual(_parse_qstat_state("", 4), "u")
+
+
+class PickledJobTask(SGEJobTask):
+    path = luigi.Parameter()
+
+    def work(self):
+        with open(self.path, "w") as f:
+            f.write("done")
+
+
+@pytest.mark.contrib
+class TestSGERunner(unittest.TestCase):
+    def test_runner_executes_dumped_job(self):
+        """The compute node runner can load the job written by `_dump`"""
+        self.addCleanup(os.chdir, os.getcwd())
+        with tempfile.TemporaryDirectory() as work_dir:
+            outfile = os.path.join(work_dir, "out")
+            PickledJobTask(path=outfile)._dump(work_dir)
+            _do_work_on_compute_node(work_dir, tarball=False)
+            os.chdir(os.path.dirname(work_dir))
+            with open(outfile) as f:
+                self.assertEqual(f.read(), "done")
 
 
 class TestJobTask(SGEJobTask):
