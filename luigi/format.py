@@ -410,7 +410,10 @@ class TextWrapper(io.TextIOWrapper):
     def __getattr__(self, name):
         if name == "_stream":
             raise AttributeError(name)
-        return getattr(self._stream, name)
+        value = getattr(self._stream, name)
+        if name == "mode" and isinstance(value, str):
+            return value.replace("b", "")
+        return value
 
     def __enter__(self):
         self._stream.__enter__()
