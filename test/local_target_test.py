@@ -242,6 +242,18 @@ class LocalTargetTest(unittest.TestCase, FileSystemTargetTestMixin):
     def invalid_io_modes_for_luigi(self):
         return self.valid_io_modes().difference(self.valid_write_io_modes_for_luigi(), self.valid_read_io_modes_for_luigi())
 
+    def test_text_mode(self):
+        target = self.create_target()
+        with target.open("w") as stream:
+            self.assertEqual(stream.mode, "w")
+            self.assertEqual(stream.buffer.mode, "wb")
+            stream.write("hello")
+
+        with target.open("r") as stream:
+            self.assertEqual(stream.mode, "r")
+            self.assertEqual(stream.buffer.mode, "rb")
+            self.assertEqual(stream.read(), "hello")
+
     def test_open_modes(self):
         t = LocalTarget(is_tmp=True)
         print("Valid write mode:", end=" ")
