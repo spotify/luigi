@@ -236,6 +236,23 @@ class BatchNotifierTest(unittest.TestCase):
         bn.send_email()
         self.send_email.assert_not_called()
 
+    def test_failed_delivery_does_not_drop_other_owners_notifications(self):
+        self.email().receiver = None
+        bn = BatchNotifier(batch_mode="all")
+        bn.add_failure("TaskA()", "TaskA", {}, "", ["a@test.com"])
+        bn.add_failure("TaskB()", "TaskB", {}, "", ["b@test.com"])
+        self.send_email.side_effect = [SMTPServerDisconnected("timeout"), None]
+
+        with self.assertRaisesRegex(SMTPServerDisconnected, "timeout"):
+            bn.send_email()
+
+        self.send_email.assert_called_with(
+            "Luigi: Your tasks have 1 failure in the last 60 minutes", "- TaskB() (1 failure)", "sender@test.com", ("b@test.com",)
+        )
+        self.send_email.reset_mock()
+        bn.send_email()
+        self.send_email.assert_not_called()
+
     def test_send_clears_all_old_data(self):
         bn = BatchNotifier(batch_mode="all", error_messages=100)
 
