@@ -186,15 +186,24 @@ class BatchNotifier:
             send_email(subject, email_body, email().sender, (owner,))
 
     def send_email(self):
+        first_error = None
         try:
             for owner, failures in self._fail_counts.items():
-                self._send_email(
-                    fail_counts=failures,
-                    disable_counts=self._disabled_counts[owner],
-                    scheduling_counts=self._scheduling_fail_counts[owner],
-                    fail_expls=self._fail_expls[owner],
-                    owner=owner,
-                )
+                try:
+                    self._send_email(
+                        fail_counts=failures,
+                        disable_counts=self._disabled_counts[owner],
+                        scheduling_counts=self._scheduling_fail_counts[owner],
+                        fail_expls=self._fail_expls[owner],
+                        owner=owner,
+                    )
+                except Exception as error:
+                    # The batch is cleared below, so give every owner a chance
+                    # before propagating the first failure to the scheduler.
+                    if first_error is None:
+                        first_error = error
+            if first_error is not None:
+                raise first_error
         finally:
             self._update_next_send()
             self._fail_counts.clear()
