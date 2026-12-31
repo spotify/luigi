@@ -358,6 +358,45 @@ class ParameterTest(LuigiTestCase):
     def test_choice_list_param_missing(self):
         self.assertRaises(ParameterException, lambda: luigi.parameter.ChoiceListParameter())
 
+    def test_choice_list_param_typed_serialize_parse(self):
+        p = luigi.ChoiceListParameter(var_type=int, choices=[-1, 0, 1, 2, 3])
+        self.assertEqual("1,3", p.serialize((1, 3)))
+        self.assertEqual((1, 3), p.parse(p.serialize((1, 3))))
+        self.assertEqual((-1, 0, -1), p.parse(p.serialize([-1, 0, -1])))
+        self.assertEqual("", p.serialize(()))
+        self.assertEqual((), p.parse(p.serialize(())))
+
+        pf = luigi.ChoiceListParameter(var_type=float, choices=[-0.5, 1.5, 1e-07])
+        self.assertEqual("1.5,-0.5,1e-07", pf.serialize((1.5, -0.5, 1e-07)))
+        self.assertEqual((1.5, -0.5, 1e-07), pf.parse(pf.serialize((1.5, -0.5, 1e-07))))
+
+        ps = luigi.ChoiceListParameter(var_type=str, choices=["1", "2", "3"])
+        self.assertEqual("1,3", ps.serialize(("1", "3")))
+        self.assertRaises(ValueError, p.parse, "1,4")
+        self.assertRaises(ValueError, p.parse, "1,")
+
+    def test_choice_list_param_bool(self):
+        p = luigi.ChoiceListParameter(var_type=bool, choices=[False, True])
+        self.assertEqual("False,True,False", p.serialize((False, True, False)))
+        self.assertEqual((False, True, False), p.parse(p.serialize((False, True, False))))
+        self.assertEqual((False, True), p.parse("false,TRUE"))
+        self.assertEqual((), p.parse(""))
+        self.assertRaises(ValueError, p.parse, "maybe")
+
+    def test_choice_list_param_typed_task_round_trip(self):
+        class TypedChoicesTask(luigi.Task):
+            values = luigi.ChoiceListParameter(var_type=int, choices=[1, 2, 3], default=[1, 2])
+            flags = luigi.ChoiceListParameter(var_type=bool, choices=[False, True], default=[False])
+            names = luigi.ChoiceListParameter(var_type=str, choices=["a", "b"], default=[])
+
+        task = TypedChoicesTask(names=["b", "a"])
+        self.assertEqual({"values": "1,2", "flags": "False", "names": "b,a"}, task.to_str_params())
+        restored = TypedChoicesTask.from_str_params(task.to_str_params())
+        self.assertEqual((1, 2), restored.values)
+        self.assertEqual((False,), restored.flags)
+        self.assertEqual(("b", "a"), restored.names)
+        self.assertEqual(task.task_id, restored.task_id)
+
     def test_tuple_serialize_parse(self):
         a = luigi.TupleParameter()
         b_tuple = ((1, 2), (3, 4))
