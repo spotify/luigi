@@ -1766,6 +1766,10 @@ class ChoiceListParameter(ChoiceParameter[ChoiceType]):
 
     def parse(self, x):
         values = [] if x == "" else x.split(self._sep)
+        if self._var_type is bool:
+            # bool("False") is True, so parse boolean strings explicitly.
+            boolean = BoolParameter()
+            return self.normalize(map(boolean.parse, values))
         return self.normalize(map(self._var_type, values))
 
     def normalize(self, x):
@@ -1775,7 +1779,7 @@ class ChoiceListParameter(ChoiceParameter[ChoiceType]):
         return tuple(values)
 
     def serialize(self, x):
-        return self._sep.join(x)
+        return self._sep.join(str(value) for value in x)
 
 
 class OptionalChoiceParameter(OptionalParameterMixin[ChoiceType], ChoiceParameter[ChoiceType]):  # type: ignore[misc]
