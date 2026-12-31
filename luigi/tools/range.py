@@ -528,7 +528,27 @@ def most_common(items):
     return element, counter
 
 
-def _get_per_location_glob(tasks, outputs, regexes):
+def _find_minute_spans(base_path, probe_path):
+    """
+    Locates 2-digit minute spans by comparing a ``:00`` path against a path at
+    the same year/month/day/hour with an aligned nonzero minute.
+    """
+    if len(base_path) != len(probe_path):
+        return []
+    spans = []
+    i = 0
+    while i < len(base_path):
+        if base_path[i] == probe_path[i]:
+            i += 1
+        elif base_path[i : i + 2] == "00" and probe_path[i : i + 2].isascii() and probe_path[i : i + 2].isdigit():
+            spans.append((i, i + 2))
+            i += 2
+        else:
+            return []
+    return spans
+
+
+def _get_per_location_glob(tasks, outputs, regexes, minute_path=None):
     """
     Builds a glob listing existing output paths.
 
@@ -550,6 +570,15 @@ def _get_per_location_glob(tasks, outputs, regexes):
     # the most common position of every group is likely
     # to be conclusive hit or miss
     positions = [most_common((m.start(i), m.end(i)) for m in matches)[0] for i in range(1, n_groups + 1)]
+    if minute_path is not None:
+        # Base probes all have minute :00, so greedy .*(%M) can match a later
+        # static "00" literal (e.g. part-00000). Use the same-hour nonzero minute
+        # probe to replace the constant-"00" capture with the spans that actually vary.
+        minute_spans = _find_minute_spans(paths[0], minute_path)
+        minute_groups = [i for i in range(1, n_groups + 1) if all(m.group(i) == "00" for m in matches)]
+        if minute_spans and len(minute_groups) == 1:
+            idx = minute_groups[0] - 1
+            positions = positions[:idx] + positions[idx + 1 :] + minute_spans
 
     glob = list(paths[0])  # FIXME sanity check that it's the same for all paths
     for start, end in positions:
@@ -559,7 +588,7 @@ def _get_per_location_glob(tasks, outputs, regexes):
     return "".join(glob).rsplit("/", 1)[0]
 
 
-def _get_filesystems_and_globs(datetime_to_task, datetime_to_re):
+def _get_filesystems_and_globs(datetime_to_task, datetime_to_re, minutes_interval=None):
     """
     Yields a (filesystem, glob) tuple per every output location of task.
 
@@ -575,7 +604,23 @@ def _get_filesystems_and_globs(datetime_to_task, datetime_to_re):
     sample_tasks = [datetime_to_task(d) for d in sample_datetimes]
     sample_outputs = [flatten_output(t) for t in sample_tasks]
 
-    for o, t in zip(sample_outputs, sample_tasks):
+    # Probe one aligned nonzero minute at the same Y/M/D/H when the regex varies
+    # with minutes. Picking the last valid step before 60 (always >= 30, and >= 20
+    # even after DateMinuteParameter clamping) changes the tens digit so the span
+    # starts unambiguously even next to repeated zeros (e.g. 0%M0).
+    if minutes_interval and 0 < minutes_interval < 60:
+        probe_minute = (59 // minutes_interval) * minutes_interval
+    else:
+        probe_minute = 59
+    minute_dt = sample_datetimes[0].replace(minute=probe_minute)
+    minute_outputs = None
+    checked = list(zip(sample_outputs, sample_tasks))
+    if re.compile(datetime_to_re(minute_dt)).pattern != regexes[0].pattern:
+        minute_task = datetime_to_task(minute_dt)
+        minute_outputs = flatten_output(minute_task)
+        checked.append((minute_outputs, minute_task))
+
+    for o, t in checked:
         if len(o) != len(sample_outputs[0]):
             raise NotImplementedError("Outputs must be consistent over time, sorry; was %r for %r and %r for %r" % (o, t, sample_outputs[0], sample_tasks[0]))
             # TODO fall back on requiring last couple of days? to avoid astonishing blocking when changes like that are deployed
@@ -584,8 +629,11 @@ def _get_filesystems_and_globs(datetime_to_task, datetime_to_re):
             if not isinstance(target, FileSystemTarget):
                 raise NotImplementedError("Output targets must be instances of FileSystemTarget; was %r for %r" % (target, t))
 
-    for o in zip(*sample_outputs):  # transposed, so here we're iterating over logical outputs, not datetimes
-        glob = _get_per_location_glob(sample_tasks, o, regexes)
+    for idx, o in enumerate(zip(*sample_outputs)):  # transposed, so here we're iterating over logical outputs, not datetimes
+        minute_path = None
+        if minute_outputs is not None:
+            minute_path = minute_outputs[idx].path
+        glob = _get_per_location_glob(sample_tasks, o, regexes, minute_path=minute_path)
         yield o[0].fs, glob
 
 
@@ -607,7 +655,7 @@ def _list_existing(filesystem, glob, paths):
     return set(listing)
 
 
-def infer_bulk_complete_from_fs(datetimes, datetime_to_task, datetime_to_re):
+def infer_bulk_complete_from_fs(datetimes, datetime_to_task, datetime_to_re, minutes_interval=None):
     """
     Efficiently determines missing datetimes by filesystem listing.
 
@@ -616,11 +664,15 @@ def infer_bulk_complete_from_fs(datetimes, datetime_to_task, datetime_to_re):
     format like '...%Y...%m...%d...%H...', without custom ``complete()`` or
     ``exists()``.
 
+    When ``minutes_interval`` is provided (e.g. by ``RangeByMinutes``), the
+    minute probe used to disambiguate ``%M`` from static ``00`` path literals
+    is aligned to the last valid interval step before 60.
+
     (Eventually Luigi could have ranges of completion as first-class citizens.
     Then this listing business could be factored away/be provided for
     explicitly in target API or some kind of a history server.)
     """
-    filesystems_and_globs_by_location = _get_filesystems_and_globs(datetime_to_task, datetime_to_re)
+    filesystems_and_globs_by_location = _get_filesystems_and_globs(datetime_to_task, datetime_to_re, minutes_interval=minutes_interval)
     paths_by_datetime = [[o.path for o in flatten_output(datetime_to_task(d))] for d in datetimes]
     listing = set()
     for (f, g), p in zip(filesystems_and_globs_by_location, zip(*paths_by_datetime)):  # transposed, so here we're iterating over logical outputs, not datetimes
@@ -785,5 +837,8 @@ class RangeByMinutes(RangeByMinutesBase):
             return set(finite_datetimes) - set(map(self.parameter_to_datetime, complete_parameters))
         except NotImplementedError:
             return infer_bulk_complete_from_fs(
-                finite_datetimes, lambda d: self._instantiate_task_cls(self.datetime_to_parameter(d)), lambda d: d.strftime("(%Y).*(%m).*(%d).*(%H).*(%M)")
+                finite_datetimes,
+                lambda d: self._instantiate_task_cls(self.datetime_to_parameter(d)),
+                lambda d: d.strftime("(%Y).*(%m).*(%d).*(%H).*(%M)"),
+                minutes_interval=self.minutes_interval,
             )

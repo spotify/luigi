@@ -758,8 +758,8 @@ class RangeByMinutesBaseTest(unittest.TestCase):
 
 
 class FilesystemInferenceTest(unittest.TestCase):
-    def _test_filesystems_and_globs(self, datetime_to_task, datetime_to_re, expected):
-        actual = list(_get_filesystems_and_globs(datetime_to_task, datetime_to_re))
+    def _test_filesystems_and_globs(self, datetime_to_task, datetime_to_re, expected, **kwargs):
+        actual = list(_get_filesystems_and_globs(datetime_to_task, datetime_to_re, **kwargs))
         self.assertEqual(len(actual), len(expected))
         for (actual_filesystem, actual_glob), (expected_filesystem, expected_glob) in zip(actual, expected):
             self.assertTrue(isinstance(actual_filesystem, expected_filesystem))
@@ -791,6 +791,43 @@ class FilesystemInferenceTest(unittest.TestCase):
                 (MockFileSystem, "/n2000y01a05n/[0-9][0-9][0-9][0-9]_[0-9][0-9]-_-[0-9][0-9]aww/21mm[0-9][0-9][0-9][0-9]dara21"),
             ],
         )
+
+    def test_dateminute_glob_with_conflicting_minute_literals_inferred(self):
+        class ConflictingMinuteLiteralTask(luigi.Task):
+            dm = luigi.DateMinuteParameter()
+
+            def output(self):
+                return [
+                    MockTarget(self.dm.strftime("/data/%Y-%m-%d/%H-%M/part-00000/chunk-30")),
+                    MockTarget(self.dm.strftime("/data/%Y-%m-%d/%H/%M/sub_00/output.txt")),
+                ]
+
+        expected = [
+            (MockFileSystem, "/data/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]/[0-9][0-9]-[0-9][0-9]/part-00000"),
+            (MockFileSystem, "/data/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]/[0-9][0-9]/[0-9][0-9]/sub_00"),
+        ]
+        for kwargs in ({}, {"minutes_interval": 30}):
+            self._test_filesystems_and_globs(
+                lambda d: ConflictingMinuteLiteralTask(d),
+                lambda d: d.strftime("(%Y).*(%m).*(%d).*(%H).*(%M)"),
+                expected,
+                **kwargs,
+            )
+
+    def test_inconsistent_output_dateminute_glob_not_inferred(self):
+        class InconsistentlyOutputtingDateMinuteTask(luigi.Task):
+            dm = luigi.DateMinuteParameter()
+
+            def output(self):
+                base = self.dm.strftime("/data/%Y%m%d%H%M")
+                if self.dm.minute == 0:
+                    return MockTarget(base)
+                return {"a": MockTarget(base + "/a"), "b": MockTarget(base + "/b")}
+
+        def test_raise_not_implemented():
+            list(_get_filesystems_and_globs(lambda d: InconsistentlyOutputtingDateMinuteTask(d), lambda d: d.strftime("(%Y).*(%m).*(%d).*(%H).*(%M)")))
+
+        self.assertRaises(NotImplementedError, test_raise_not_implemented)
 
     def test_wrapped_datehour_globs_successfully_inferred(self):
         self._test_filesystems_and_globs(
@@ -1522,6 +1559,50 @@ class RangeByMinutesTest(unittest.TestCase):
         self.assertFalse(task.complete())
         expected = ["TaskMinutesC(dm=2014-03-20T2315)", "TaskMinutesC(dm=2014-03-20T2320)"]
         self.assertEqual([str(t) for t in task.requires()], expected)
+
+    def test_missing_tasks_with_conflicting_minute_literals(self):
+        cases = [
+            (
+                "suffix_00",
+                5,
+                1,
+                "/data/%Y-%m-%d/%H-%M/part-00000",
+                datetime.datetime(2014, 3, 20, 23, 20),
+                ["/data/2014-03-20/23-05/part-00000", "/data/2014-03-20/23-15/part-00000"],
+                ["suffix_00.LiteralMinuteTask(dm=2014-03-20T2300)", "suffix_00.LiteralMinuteTask(dm=2014-03-20T2310)"],
+            ),
+            (
+                "suffix_00_30",
+                30,
+                30,
+                "/data/%Y-%m-%d/%H-%M/part-00000/chunk-30",
+                datetime.datetime(2014, 3, 21, 0, 0),
+                ["/data/2014-03-20/23-30/part-00000/chunk-30"],
+                ["suffix_00_30.LiteralMinuteTask(dm=2014-03-20T2300)"],
+            ),
+        ]
+        for namespace, minutes_interval, param_interval, fmt, stop, existing, expected in cases:
+
+            class LiteralMinuteTask(luigi.Task):
+                task_namespace = namespace
+                dm = luigi.DateMinuteParameter(interval=param_interval)
+
+                def output(self):
+                    assert self.dm.minute % minutes_interval == 0
+                    return MockTarget(self.dm.strftime(fmt))
+
+            with (
+                mock.patch("luigi.mock.MockFileSystem.listdir", new=mock_listdir(existing)),
+                mock.patch("luigi.mock.MockFileSystem.exists", new=mock_exists_always_true),
+            ):
+                task = RangeByMinutes(
+                    now=datetime_to_epoch(datetime.datetime(2014, 3, 21, 0, 0)),
+                    of=LiteralMinuteTask,
+                    start=datetime.datetime(2014, 3, 20, 23, 0),
+                    stop=stop,
+                    minutes_interval=minutes_interval,
+                )
+                self.assertEqual([str(t) for t in task.requires()], expected)
 
 
 class RangeInstantiationTest(LuigiTestCase):
