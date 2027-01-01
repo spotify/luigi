@@ -161,7 +161,35 @@ class PrestoTargetTest(unittest.TestCase):
 
         # assert
         client.execute.assert_called_once_with("SELECT COUNT(*) AS cnt FROM hive.schm1.tbl1 WHERE 1 = %s LIMIT 1", [1], mode="fetch")
-        assert not exists
+        assert exists is False
+
+    def test_table_doesnot_exist_helper_matches(self):
+        target = PrestoTarget(mock.MagicMock(spec=PrestoClient), "hive", "schm1", "tbl1")
+        e = DatabaseError()
+        setattr(e, "message", {"message": "line 1:15: Table hive.schm1.tbl1 does not exist"})
+
+        assert target._table_doesnot_exist(e) is True
+
+    def test_table_doesnot_exist_helper_no_match(self):
+        target = PrestoTarget(mock.MagicMock(spec=PrestoClient), "hive", "schm1", "tbl1")
+        e = DatabaseError()
+        setattr(e, "message", {"message": "line 1:15: Column foo does not exist"})
+
+        assert target._table_doesnot_exist(e) is False
+
+    def test_table_doesnot_exist_helper_unexpected_payload(self):
+        target = PrestoTarget(mock.MagicMock(spec=PrestoClient), "hive", "schm1", "tbl1")
+
+        e_no_message = DatabaseError()
+        assert target._table_doesnot_exist(e_no_message) is False
+
+        e_string_message = DatabaseError()
+        setattr(e_string_message, "message", "not a mapping")
+        assert target._table_doesnot_exist(e_string_message) is False
+
+        e_missing_key = DatabaseError()
+        setattr(e_missing_key, "message", {"other": "key"})
+        assert target._table_doesnot_exist(e_missing_key) is False
 
 
 class PrestoTest(unittest.TestCase):
