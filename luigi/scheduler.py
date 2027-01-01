@@ -767,10 +767,15 @@ class Scheduler:
         """
         existing_priority = task.priority if isinstance(task.priority, (int, float)) else Task.DEFAULT_PRIORITY
         task.priority = prio = max(prio, existing_priority)
-        for dep in task.deps or []:
-            t = self._state.get_task(dep)
-            if t is not None and prio > t.priority:
-                self._update_priority(t, prio, worker)
+        # A dependency chain can exceed Python's recursion limit. Raising a
+        # priority before queuing the task also prevents revisiting cycles.
+        pending = [task]
+        while pending:
+            for dep_id in pending.pop().deps or []:
+                dep = self._state.get_task(dep_id)
+                if dep is not None and prio > dep.priority:
+                    dep.priority = prio
+                    pending.append(dep)
 
     @rpc_method()
     def add_task_batcher(self, worker, task_family, batched_args, max_batch_size=float("inf")):

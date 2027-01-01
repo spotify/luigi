@@ -18,6 +18,7 @@
 import os
 import pickle
 import shutil
+import sys
 import tempfile
 import time
 from multiprocessing import Process
@@ -298,6 +299,17 @@ class SchedulerIoTest(unittest.TestCase):
         task.priority = "not_a_number"
         s._update_priority(task, 5, "worker")
         self.assertEqual(task.priority, 5)
+
+    def test_priority_propagates_through_deep_dependencies(self):
+        scheduler = luigi.scheduler.Scheduler()
+        scheduler.add_task(worker="worker", task_id="leaf")
+        parent = "leaf"
+        for i in range(sys.getrecursionlimit()):
+            scheduler.add_task(worker="worker", task_id=str(i), deps=[parent])
+            parent = str(i)
+
+        scheduler.add_task(worker="worker", task_id="root", deps=[parent], priority=42)
+        self.assertEqual(scheduler._state.get_task("leaf").priority, 42)
 
     def test_update_priority_cannot_decrease(self):
         s = luigi.scheduler.Scheduler()
