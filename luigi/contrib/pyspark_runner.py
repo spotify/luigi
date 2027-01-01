@@ -121,7 +121,9 @@ PySparkSessionRunner = _pyspark_runner_with("PySparkSessionRunner", SparkSession
 
 
 def _use_spark_session():
-    return configuration.get_config().getboolean("pyspark_runner", "use_spark_session", False)
+    config = configuration.get_config()
+    # An empty value counts as False, getboolean would reject it
+    return config.get("pyspark_runner", "use_spark_session", None) != "" and config.getboolean("pyspark_runner", "use_spark_session", False)
 
 
 def _get_runner_class():

@@ -229,7 +229,7 @@ class SparkSubmitTaskTest(unittest.TestCase):
         )
 
     def test_supervise_is_read_as_boolean(self):
-        for value, expected in (("true", True), ("false", False)):
+        for value, expected in (("true", True), ("false", False), ("", False)):
             with self.subTest(value=value):
                 command = with_config({"spark": {"supervise": value}})(TestDefaultSparkSubmitTask().spark_command)()
                 self.assertEqual("--supervise" in command, expected)
@@ -387,7 +387,7 @@ class PySparkTaskTest(unittest.TestCase):
     def test_use_spark_session_is_read_as_boolean(self):
         from luigi.contrib.pyspark_runner import PySparkRunner, PySparkSessionRunner, _get_runner_class
 
-        for value, expected in (("true", PySparkSessionRunner), ("false", PySparkRunner)):
+        for value, expected in (("true", PySparkSessionRunner), ("false", PySparkRunner), ("", PySparkRunner)):
             with self.subTest(value=value):
                 runner = with_config({"pyspark_runner": {"use_spark_session": value}})(_get_runner_class)()
                 self.assertIs(runner, expected)
