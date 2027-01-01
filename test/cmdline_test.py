@@ -26,6 +26,7 @@ import luigi.cmdline
 from luigi.configuration import LuigiTomlParser, get_config
 from luigi.mock import MockTarget
 from luigi.setup_logging import DaemonLogging, InterfaceLogging
+from luigi.tools.deps_tree import print_tree
 
 
 class SomeTask(luigi.Task):
@@ -38,6 +39,16 @@ class SomeTask(luigi.Task):
         f = self.output().open("w")
         f.write("done")
         f.close()
+
+
+class DepsTreeTest(unittest.TestCase):
+    def test_cycle_does_not_hide_shared_dependencies(self):
+        edges = {1: [2, 3], 2: [4], 3: [4], 4: [1]}
+        with mock.patch.object(SomeTask, "requires", lambda task: [SomeTask(n) for n in edges[task.n]]):
+            tree = print_tree(SomeTask(1))
+
+        self.assertEqual(tree.count("[SomeTask-{'n': '4'}"), 2)
+        self.assertEqual(tree.count("[SomeTask-{'n': '1'} (CYCLE)]"), 2)
 
 
 class AmbiguousClass(luigi.Task):
