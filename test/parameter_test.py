@@ -945,7 +945,7 @@ class TestParamWithDefaultFromConfig(LuigiTestCase):
 
     def testTimeDeltaRejectsTextLeftOver(self):
         p = luigi.TimeDeltaParameter()
-        for value in ["100ms", "1 month", "1h30", "1 day 2 weeks", "1 week, 2 days", "2 hours ago", "PT1H30", "P1DT2H foo"]:
+        for value in ["100ms", "1 month", "1h30", "1 day 2 weeks", "1 week, 2 days", "2 hours ago", "PT1H30", "P1DT2H foo", "P1W2D", "P2D junk"]:
             with self.subTest(value=value):
                 self.assertRaises(ParameterException, p.parse, value)
 
