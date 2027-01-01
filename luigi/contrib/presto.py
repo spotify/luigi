@@ -149,10 +149,9 @@ class PrestoTarget(luigi.Target):
         pattern = re.compile(r"line (\d+):(\d+): Table {}.{}.{} does not exist".format(self.catalog, self.database, self.table))
         try:
             message = exception.message["message"]
-            if pattern.match(message):
-                return True
-        finally:
+        except (AttributeError, TypeError, KeyError):
             return False
+        return pattern.match(message) is not None
 
     def count(self):
         if not self._count:
