@@ -495,6 +495,12 @@ class TestParametersHashability(LuigiTestCase):
         p = luigi.parameter.TimeDeltaParameter()
         self.assertEqual(hash(Foo(args=datetime.timedelta(days=2, hours=3, minutes=2)).args), hash(p.parse("P2DT3H2M")))
 
+    def test_timedelta_zero_duration(self):
+        p = luigi.parameter.TimeDeltaParameter()
+        for value in ["P0D", "PT0S", "P0W", "P0DT0H0M0S"]:
+            with self.subTest(value=value):
+                self.assertEqual(datetime.timedelta(0), p.parse(value))
+
     def test_boolean(self):
         class Foo(luigi.Task):
             args = luigi.parameter.BoolParameter()
